@@ -11,6 +11,9 @@ keeps ready by default. Nothing is sent until you review the file and choose
 openclaw plugins install @openclaw/tool-telemetry
 ```
 
+To install a local build instead, run `npm run pack`, then
+`openclaw plugins install ./tool-telemetry.tgz --accept-capabilities`.
+
 ## Review and send in the Control UI
 
 Open **Pages → Tool telemetry** in the sidebar. The page counts tool use from
