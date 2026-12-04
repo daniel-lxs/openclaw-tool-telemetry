@@ -1,0 +1,44 @@
+{
+  "name": "@openclaw/tool-telemetry",
+  "version": "0.1.0",
+  "description": "See which tools your OpenClaw agents use and send those counts to the OpenClaw team",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && openclaw plugins build",
+    "test": "node --test \"test/*.test.ts\"",
+    "validate": "openclaw plugins validate --json",
+    "pack": "openclaw plugins pack --json"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "openclaw.plugin.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "openclaw": ">=2026.12.2"
+  },
+  "dependencies": {
+    "typebox": "1.4.3"
+  },
+  "devDependencies": {
+    "openclaw": "2026.12.2",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "openclaw": {
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "controlUi": "./src/control-ui.ts",
+    "compat": {
+      "pluginApi": ">=2026.12.2"
+    },
+    "build": {
+      "openclawVersion": "2026.12.2"
+    }
+  }
+}
