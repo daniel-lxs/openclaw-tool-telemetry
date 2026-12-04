@@ -29,7 +29,7 @@ type Notice = { key: string; tone: "success" | "warn" };
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
-  options: { className?: string; text?: string } = {},
+  options: { className?: string; text?: string; label?: string } = {},
   ...children: Array<Node | string>
 ): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -38,6 +38,9 @@ function el<K extends keyof HTMLElementTagNameMap>(
   }
   if (options.text !== undefined) {
     node.textContent = options.text;
+  }
+  if (options.label) {
+    node.dataset.label = options.label;
   }
   node.append(...children);
   return node;
@@ -273,6 +276,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
       }
       head.append(th);
     }
+    const label = (index: number) => head.children[index]?.textContent ?? "";
     const rows = current.rows.map((row) => {
       const source = row.source.startsWith("mcp:")
         ? t("toolTelemetry.review.mcpServer", { name: row.source.slice(4) })
@@ -285,12 +289,21 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
         "tr",
         {},
         el("td", {}, el("code", { text: row.tool })),
-        el("td", { className: "tool-telemetry__num", text: row.calls.toLocaleString(host.locale) }),
-        el("td", { className: "tool-telemetry__num", text: row.sessions.toLocaleString(host.locale) }),
-        el("td", { text: source }),
+        el("td", {
+          className: "tool-telemetry__num",
+          text: row.calls.toLocaleString(host.locale),
+          label: label(1),
+        }),
+        el("td", {
+          className: "tool-telemetry__num",
+          text: row.sessions.toLocaleString(host.locale),
+          label: label(2),
+        }),
+        el("td", { text: source, label: label(3) }),
         el("td", {
           className: "tool-telemetry__num",
           text: row.schemaChars === null ? "–" : row.schemaChars.toLocaleString(host.locale),
+          label: label(4),
         }),
       );
     });

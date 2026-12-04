@@ -197,3 +197,34 @@
     flex-wrap: wrap;
   }
 }
+
+@media (max-width: 720px) {
+  .tool-telemetry__table thead {
+    display: none;
+  }
+
+  .tool-telemetry__table tr {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 12px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  }
+
+  .tool-telemetry__table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .tool-telemetry__table td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: 0;
+    border: 0;
+  }
+
+  .tool-telemetry__table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+}
