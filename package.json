@@ -9,7 +9,10 @@
     "build": "tsc -p tsconfig.json && openclaw plugins build",
     "test": "node --test \"test/*.test.ts\"",
     "validate": "openclaw plugins validate --json",
-    "pack": "openclaw plugins pack --json"
+    "pack": "openclaw plugins pack --json",
+    "release:check": "npm test && npm run build && npm run validate && npm run publish:clawhub -- --dry-run",
+    "release": "npm run build && npm run publish:clawhub -- --wait",
+    "publish:clawhub": "clawhub package publish . --owner openclaw --source-repo \"$(git remote get-url origin)\" --source-commit \"$(git rev-parse HEAD)\""
   },
   "files": [
     "dist",
@@ -25,8 +28,9 @@
     "typebox": "1.4.3"
   },
   "devDependencies": {
-    "openclaw": "2026.12.2",
+    "clawhub": "0.27.0",
     "esbuild": "0.28.2",
+    "openclaw": "2026.12.2",
     "typescript": "7.0.2"
   },
   "openclaw": {

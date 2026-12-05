@@ -2,3 +2,5 @@ node_modules
 dist
 *.tgz
 reports
+.wrangler
+.dev.vars

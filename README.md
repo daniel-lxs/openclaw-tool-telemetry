@@ -81,6 +81,21 @@ To test against your own receiver, start the Gateway with
 `OPENCLAW_TOOL_TELEMETRY_ENDPOINT` set to its full URL. It must answer `204` to
 accept a file.
 
+## Receiver
+
+`receiver/` is the Cloudflare Worker that takes sent files. It accepts only the
+format above, up to 3 sends a minute from one address, and posts each file to a
+Discord webhook kept as a Worker secret.
+
+```bash
+cd receiver
+npm ci
+npx wrangler secret put DISCORD_WEBHOOK_URL   # once; paste the webhook URL
+npx wrangler deploy
+```
+
+`npm test` in `receiver/` runs the Worker locally against a fake webhook.
+
 ## Develop
 
 ```bash

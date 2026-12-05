@@ -1,0 +1,14 @@
+{
+  "name": "openclaw-tool-telemetry-receiver",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.ts"
+  },
+  "type": "module",
+  "devDependencies": {
+    "wrangler": "4.171.0"
+  },
+  "private": true
+}
