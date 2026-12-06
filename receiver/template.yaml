@@ -1,0 +1,144 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Tool telemetry listener. Anonymous POST of one tool-count CSV, stored in a private S3 bucket and optionally posted to a Discord channel.
+
+Parameters:
+  DiscordWebhookUrl:
+    Type: String
+    NoEcho: true
+    Default: ""
+    AllowedPattern: "^(https://(discord\\.com|discordapp\\.com)/api/webhooks/.+)?$"
+    Description: Optional webhook URL of a Discord channel that also gets each report
+
+Resources:
+  Reports:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: delete-reports-after-30-days
+            Status: Enabled
+            Prefix: reports/
+            ExpirationInDays: 30
+      Tags:
+        - Key: Project
+          Value: tool-telemetry-listener
+
+  ReportsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Reports
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource:
+              - !GetAtt Reports.Arn
+              - !Sub "${Reports.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  ListenerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${AWS::StackName}"
+      RetentionInDays: 14
+
+  ListenerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: store-reports
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${Reports.Arn}/reports/*"
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt ListenerLogs.Arn
+      Tags:
+        - Key: Project
+          Value: tool-telemetry-listener
+
+  Listener:
+    Type: AWS::Lambda::Function
+    DependsOn: ListenerLogs
+    Properties:
+      FunctionName: !Ref AWS::StackName
+      Description: Stores each reviewed tool-count CSV and optionally posts it to Discord
+      Runtime: nodejs24.x
+      Architectures:
+        - arm64
+      Handler: index.handler
+      MemorySize: 128
+      Timeout: 10
+      ReservedConcurrentExecutions: 2
+      Role: !GetAtt ListenerRole.Arn
+      Environment:
+        Variables:
+          REPORTS_BUCKET: !Ref Reports
+          DISCORD_WEBHOOK_URL: !Ref DiscordWebhookUrl
+      Code:
+        ZipFile: "exports.handler = async () => ({ statusCode: 503 });"
+      Tags:
+        - Key: Project
+          Value: tool-telemetry-listener
+
+  ListenerUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Listener.Arn
+      AuthType: NONE
+      InvokeMode: BUFFERED
+
+  PublicUrlInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Listener
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  PublicInvokeViaUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Listener
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+Outputs:
+  ListenerUrl:
+    Value: !GetAtt ListenerUrl.FunctionUrl
+  FunctionName:
+    Value: !Ref Listener
+  BucketName:
+    Value: !Ref Reports

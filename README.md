@@ -83,9 +83,10 @@ accept a file.
 
 ## Receiver
 
-[`receiver/`](receiver/README.md) is the listener: a Cloudflare Worker that
-accepts only the format above and posts each file to a Discord channel through a
-webhook. It is self-contained and can move to its own repository.
+[`receiver/`](receiver/README.md) is the listener: an AWS Lambda anyone can post
+to, with no credentials in the plugin. It accepts only the format above, stores
+each file in a private S3 bucket, and can also post it to a Discord channel. It
+is self-contained and can move to its own repository.
 
 ## Develop
 

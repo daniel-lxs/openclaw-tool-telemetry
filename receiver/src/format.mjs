@@ -8,7 +8,7 @@ const NAME = "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}";
 const SOURCE = new RegExp(`^(?:core|unknown|client(?::${NAME})?|mcp:${NAME}|${NAME})$`, "u");
 const MAX_COUNT = 10_000_000;
 
-function parseCount(value: string | undefined, max = MAX_COUNT): number | undefined {
+function parseCount(value, max = MAX_COUNT) {
   if (!value || !/^(?:0|[1-9][0-9]{0,9})$/u.test(value)) {
     return undefined;
   }
@@ -17,7 +17,7 @@ function parseCount(value: string | undefined, max = MAX_COUNT): number | undefi
 }
 
 /** The exact file the plugin sends (its `isValidFile`); anything else is refused. */
-export function isValidFile(file: string): boolean {
+export function isValidFile(file) {
   if (new TextEncoder().encode(file).byteLength > MAX_FILE_BYTES || !file.endsWith("\n")) {
     return false;
   }
@@ -25,7 +25,7 @@ export function isValidFile(file: string): boolean {
   if (header !== FILE_HEADER || lines.length === 0 || lines.length > MAX_ROWS) {
     return false;
   }
-  const seen = new Set<string>();
+  const seen = new Set();
   for (const line of lines) {
     const [tool, calls, sessions, source, schemaChars, extra] = line.split(",");
     const callCount = parseCount(calls);
