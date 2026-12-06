@@ -107,7 +107,147 @@ Resources:
           REPORTS_BUCKET: !Ref Reports
           DISCORD_WEBHOOK_URL: !Ref DiscordWebhookUrl
       Code:
-        ZipFile: "exports.handler = async () => ({ statusCode: 503 });"
+        ZipFile: |
+          const { PutObjectCommand, S3Client } = require("@aws-sdk/client-s3");
+          const { randomUUID } = require("node:crypto");
+
+          const { REPORTS_BUCKET, DISCORD_WEBHOOK_URL } = process.env;
+          if (!REPORTS_BUCKET) {
+            throw new Error("Set REPORTS_BUCKET.");
+          }
+          const s3 = new S3Client({ maxAttempts: 2 });
+
+          const MAX_FILE_BYTES = 32_768;
+          const MAX_ROWS = 500;
+          const FILE_HEADER = "tool,calls,sessions,source,schema_chars";
+
+          /** Model APIs limit tool names to this set; the plugin leaves other names out of the file. */
+          const TOOL_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/u;
+          const NAME = "[A-Za-z0-9][A-Za-z0-9_.-]{0,63}";
+          const SOURCE = new RegExp(`^(?:core|unknown|client(?::${NAME})?|mcp:${NAME}|${NAME})$`, "u");
+          const MAX_COUNT = 10_000_000;
+
+          function parseCount(value, max = MAX_COUNT) {
+            if (!value || !/^(?:0|[1-9][0-9]{0,9})$/u.test(value)) {
+              return undefined;
+            }
+            const parsed = Number(value);
+            return parsed <= max ? parsed : undefined;
+          }
+
+          /** The exact file the plugin sends (its `isValidFile`); anything else is refused. */
+          function isValidFile(file) {
+            if (new TextEncoder().encode(file).byteLength > MAX_FILE_BYTES || !file.endsWith("\n")) {
+              return false;
+            }
+            const [header, ...lines] = file.slice(0, -1).split("\n");
+            if (header !== FILE_HEADER || lines.length === 0 || lines.length > MAX_ROWS) {
+              return false;
+            }
+            const seen = new Set();
+            for (const line of lines) {
+              const [tool, calls, sessions, source, schemaChars, extra] = line.split(",");
+              const callCount = parseCount(calls);
+              const sessionCount = parseCount(sessions);
+              if (
+                extra !== undefined ||
+                !tool ||
+                seen.has(tool) ||
+                !TOOL_NAME.test(tool) ||
+                !callCount ||
+                !sessionCount ||
+                sessionCount > callCount ||
+                !source ||
+                !SOURCE.test(source) ||
+                (schemaChars !== "" && parseCount(schemaChars, 1_000_000) === undefined)
+              ) {
+                return false;
+              }
+              seen.add(tool);
+            }
+            return true;
+          }
+
+          const SENDS_PER_ADDRESS = 5;
+          const SEND_WINDOW_MS = 60 * 60 * 1000;
+
+          const reply = (statusCode) => ({ statusCode, headers: { "cache-control": "no-store" } });
+
+          async function postToDiscord(webhookUrl, file) {
+            const rows = file.split("\n").length - 2;
+            const form = new FormData();
+            form.append("payload_json", JSON.stringify({ content: `Tool counts: ${rows} tools`, allowed_mentions: { parse: [] } }));
+            form.append("files[0]", new Blob([file], { type: "text/csv" }), "tool-usage.csv");
+            const response = await fetch(webhookUrl, { method: "POST", body: form, signal: AbortSignal.timeout(5_000) });
+            await response.body?.cancel();
+            if (!response.ok) {
+              throw new Error(`Discord answered ${response.status}`);
+            }
+          }
+
+          const recent = new Map();
+          function allow(address) {
+            const since = Date.now() - SEND_WINDOW_MS;
+            for (const [key, times] of recent) {
+              const kept = times.filter((at) => at > since);
+              if (kept.length === 0) {
+                recent.delete(key);
+              } else {
+                recent.set(key, kept);
+              }
+            }
+            const times = recent.get(address) ?? [];
+            if (times.length >= SENDS_PER_ADDRESS) {
+              return false;
+            }
+            recent.set(address, [...times, Date.now()]);
+            return true;
+          }
+
+          exports.handler = async (event) => {
+            if (event.requestContext.http.method !== "POST") {
+              return reply(405);
+            }
+            if (!/^text\/csv(?:\s*;|$)/iu.test(event.headers?.["content-type"] ?? "")) {
+              return reply(415);
+            }
+            const raw = event.body ?? "";
+            if (raw.length > (event.isBase64Encoded ? Math.ceil((MAX_FILE_BYTES * 4) / 3) + 4 : MAX_FILE_BYTES)) {
+              return reply(413);
+            }
+            let file;
+            try {
+              file = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(raw, event.isBase64Encoded ? "base64" : "utf8"));
+            } catch {
+              return reply(400);
+            }
+            if (!isValidFile(file)) {
+              return reply(400);
+            }
+            if (!allow(event.requestContext.http.sourceIp)) {
+              return reply(429);
+            }
+            try {
+              const key = `reports/${new Date().toISOString().slice(0, 10)}/${randomUUID()}.csv`;
+              await s3.send(new PutObjectCommand({
+                Bucket: REPORTS_BUCKET,
+                Key: key,
+                Body: file,
+                ContentType: "text/csv; charset=utf-8",
+              }));
+            } catch {
+              console.error(JSON.stringify({ event: "store_failed" }));
+              return reply(503);
+            }
+            try {
+              if (DISCORD_WEBHOOK_URL) {
+                await postToDiscord(DISCORD_WEBHOOK_URL, file);
+              }
+            } catch {
+              console.error(JSON.stringify({ event: "discord_failed" }));
+            }
+            return reply(204);
+          };
       Tags:
         - Key: Project
           Value: tool-telemetry-listener

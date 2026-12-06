@@ -7,7 +7,6 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
-    "package": "rm -f listener.zip && cd src && zip -q ../listener.zip index.mjs listener.mjs format.mjs"
+    "test": "node --test test/*.test.mjs"
   }
 }

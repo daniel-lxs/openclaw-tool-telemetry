@@ -16,7 +16,7 @@ A `POST` to the Function URL with the plugin's CSV file:
 | --- | --- |
 | `POST` with `text/csv` | `405` / `415` |
 | 32 KiB at most | `413` |
-| Exactly the plugin's format: header, up to 500 rows, tool names and numbers only (`src/format.mjs`, a copy of the plugin's check) | `400` |
+| Exactly the plugin's format: header, up to 500 rows, tool names and numbers only | `400` |
 | 5 reports per address per hour per running copy; the address is kept in memory only | `429` |
 | Stored as `reports/<UTC date>/<random id>.csv` in the bucket | `503` if S3 fails |
 | If a webhook is set: posted to Discord (`Tool counts: N tools`, mentions off, file attached) | logged; the report still counts |
@@ -27,21 +27,26 @@ scaling.
 
 ## Set up
 
-`template.yaml` creates everything in any AWS account: the bucket (private,
+`template.yaml` creates the bucket (private,
 encrypted, TLS only, reports deleted after 30 days), a write-only role, the
 function (`nodejs24.x`, arm64, 128 MB) and its public Function URL. It names no
 account, bucket or region.
 
-1. Optional: create a Discord channel and a webhook for it. The webhook URL is a
-   secret; it goes in only as the stack's `DiscordWebhookUrl` parameter.
-2. Deploy the stack, then upload `listener.zip` (`npm run package`) as the
-   function's code. The stack starts with a placeholder that answers `503`.
-3. Point the plugin at the `ListenerUrl` output: set `TOOL_TELEMETRY_ENDPOINT` in
-   the plugin's `src/send.ts`, or `OPENCLAW_TOOL_TELEMETRY_ENDPOINT` on a Gateway
-   to try it first.
+Run this command from this directory with the AWS CLI credentials and region for the target account.
 
-The function uses the AWS SDK built into the Lambda runtime. Reserved
-concurrency needs 100 spare concurrent executions in the account; drop
-`ReservedConcurrentExecutions` on a brand-new account with a lower limit.
+```sh
+aws cloudformation deploy --stack-name tool-telemetry-listener \
+  --template-file template.yaml --capabilities CAPABILITY_IAM
+```
+
+For Discord delivery, add `--parameter-overrides "DiscordWebhookUrl=$DISCORD_WEBHOOK_URL"`
+with the channel’s webhook URL set privately in your shell. The default is S3 only.
+
+Use the stack’s `ListenerUrl` output for `OPENCLAW_TOOL_TELEMETRY_ENDPOINT`
+on a Gateway or for `TOOL_TELEMETRY_ENDPOINT` in the plugin’s `src/send.ts`.
+The template contains the listener and uses the Lambda runtime’s AWS SDK.
+
+The stack reserves two concurrent executions in the chosen region. It needs at
+least 102 unreserved before deployment. [AWS concurrency rules, checked 2026-12-06](https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html)
 
 `npm test` checks the listener against a fake bucket and a local fake webhook.
