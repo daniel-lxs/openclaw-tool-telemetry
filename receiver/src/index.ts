@@ -1,4 +1,4 @@
-import { MAX_FILE_BYTES, isValidFile } from "../../src/report.ts";
+import { MAX_FILE_BYTES, isValidFile } from "./format.ts";
 
 type Env = {
   DISCORD_WEBHOOK_URL: string;
