@@ -22,7 +22,7 @@ point the plugin at it, publish the plugin, install it.
 | The commands in steps 1.1, 1.3 and 1.4 below, run as written against LocalStack (a local AWS emulator) in December 2026: the stack deployed, the valid sample got `204` and was stored once, the malformed one got `400` and stored nothing, and the stack and bucket were removed cleanly afterwards. | Real AWS. LocalStack does not check IAM permissions by default, so the permissions in step 1.2 are worked out from the template, not proven. |
 | `npm test` in `receiver/`: format, size and rate-limit checks, storage, and Discord posting, against a fake bucket and webhook. | A real Discord channel. |
 | `npm test` at the root: the plugin's counting and file format. | Publishing to ClawHub and installing from there. |
-| | A real Gateway sending to a deployed listener. |
+| Plugin and listener together, following steps 1, 2 and 4 as written: a real OpenClaw 2026.12.2 Gateway with the plugin installed from a local build ran agent turns with real tool calls (from a local stand-in model), and `openclaw tool-telemetry send --yes` delivered the report to the listener in LocalStack 4.14. The stored object was byte for byte the file the plugin showed. The same file with a free-text row, sent as `text/plain`, a `GET` and a 40 KB body got `400`, `415`, `405` and `413` and stored nothing. | |
 
 ## Set up
 
@@ -146,8 +146,17 @@ stop there.
 openclaw plugins install @openclaw/tool-telemetry
 ```
 
-Before it is on ClawHub, install a local build: `npm run pack`, then
-`openclaw plugins install ./tool-telemetry.tgz --accept-capabilities`.
+Before it is on ClawHub, install a local build from the repository root:
+
+```bash
+npm ci
+npm run build
+npm run pack
+openclaw plugins install ./tool-telemetry.tgz --accept-capabilities --force
+```
+
+`--force` confirms installing from a local file instead of ClawHub. Without it
+the install is cancelled when nobody is there to confirm.
 
 ## Review and send in the Control UI
 
