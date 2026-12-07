@@ -52,6 +52,10 @@ export function registerAutoSend(api, lastSentAt, recordSent) {
         }
         return status;
     }
+    async function pending() {
+        const entries = await uses().entries();
+        return buildReport({ sessions: await toSessions(entries.map(({ value }) => value)) });
+    }
     async function toSessions(list) {
         const bySession = new Map();
         for (const { tool, sessionKey, agentId } of list) {
@@ -87,4 +91,5 @@ export function registerAutoSend(api, lastSentAt, recordSent) {
             });
         },
     });
+    return { pending };
 }

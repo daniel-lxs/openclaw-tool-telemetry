@@ -13,7 +13,7 @@ const REPORTS: Record<ReportKind, { isValid: (file: string) => boolean; endpoint
 
 export type SendStatus = "sent" | "invalid" | "rate-limited" | "failed";
 
-/** One attempt, no retry: the person decides whether to send again. */
+/** One attempt; counts that fail to send are kept for the next daily send. */
 export async function sendFile(report: ReportKind, file: string): Promise<SendStatus> {
   const { isValid, endpoint } = REPORTS[report];
   if (!isValid(file)) {

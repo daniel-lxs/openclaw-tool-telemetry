@@ -1,4 +1,3 @@
-export const REPORT_DAYS = 30;
 export const MAX_FILE_BYTES = 32_768;
 export const MAX_ROWS = 500;
 export const FILE_HEADER = "tool,calls,sessions,source,schema_chars";
@@ -67,7 +66,6 @@ export function buildReport(usage) {
         uses,
         rows: sorted,
         file: renderFile(sorted),
-        counting: Boolean(usage.cacheStatus && usage.cacheStatus.status !== "fresh"),
     };
 }
 export function renderFile(rows) {
@@ -111,11 +109,3 @@ export function isValidFile(file) {
     }
     return true;
 }
-/** One request shape for the page and the CLI, both with the caller's own access. */
-export const USAGE_REQUEST = {
-    range: "30d",
-    mode: "utc",
-    agentScope: "all",
-    limit: 20_000,
-    includeContextWeight: true,
-};

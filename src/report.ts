@@ -1,4 +1,3 @@
-export const REPORT_DAYS = 30;
 export const MAX_FILE_BYTES = 32_768;
 export const MAX_ROWS = 500;
 export const FILE_HEADER = "tool,calls,sessions,source,schema_chars";
@@ -30,7 +29,7 @@ export type UsageSession = {
     tools?: { entries?: ToolReportEntry[]; deferred?: { entries?: ToolReportEntry[] } };
   } | null;
 };
-export type UsageResponse = { sessions?: UsageSession[]; cacheStatus?: { status?: string } };
+export type UsageResponse = { sessions?: UsageSession[] };
 
 export type ReportRow = {
   tool: string;
@@ -45,8 +44,6 @@ export type ToolTelemetryReport = {
   uses: number;
   rows: ReportRow[];
   file: string;
-  /** Recent history is still being counted, so the numbers may still grow. */
-  counting: boolean;
 };
 
 function sourceOf(entry: ToolReportEntry | undefined): string {
@@ -109,7 +106,6 @@ export function buildReport(usage: UsageResponse): ToolTelemetryReport {
     uses,
     rows: sorted,
     file: renderFile(sorted),
-    counting: Boolean(usage.cacheStatus && usage.cacheStatus.status !== "fresh"),
   };
 }
 
@@ -161,11 +157,3 @@ export function isValidFile(file: string): boolean {
   return true;
 }
 
-/** One request shape for the page and the CLI, both with the caller's own access. */
-export const USAGE_REQUEST = {
-  range: "30d",
-  mode: "utc",
-  agentScope: "all",
-  limit: 20_000,
-  includeContextWeight: true,
-} as const;

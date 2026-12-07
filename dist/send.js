@@ -7,7 +7,7 @@ const REPORTS = {
             "https://telemetry.openclaw.ai/api/tool-usage",
     },
 };
-/** One attempt, no retry: the person decides whether to send again. */
+/** One attempt; counts that fail to send are kept for the next daily send. */
 export async function sendFile(report, file) {
     const { isValid, endpoint } = REPORTS[report];
     if (!isValid(file)) {

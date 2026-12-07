@@ -26,7 +26,7 @@ point the plugin at it, install the plugin from GitHub.
 | `npm test` in `receiver/`: format, size and rate-limit checks, storage, and Discord posting, against a fake bucket and webhook. | A real Discord channel. |
 | `npm test` at the root: the plugin's counting and file format. | Installing from github.com itself: the run below installed the same commit through the same `git:` installer from a local copy of the repository. The current `main` on GitHub, which has no committed `dist/`, fails there with `extension entry not found: ./dist/index.js`. |
 | Sending on its own, December 2026: a stock OpenClaw 2026.12.2 installed this branch through the same `git:` installer and ran agent turns with 4 `read` calls in 2 sessions. With the send interval shortened to 60 seconds, the plugin sent `read,4,2,core,481` to the listener code from `receiver/template.yaml` (`204`) with no send command run. After `openclaw plugins disable usage-telemetry` and 4 more `read` calls, nothing more arrived in the next 3 minutes. | The real one-day interval. |
-| Installing from Git, following step 3 as written: a stock OpenClaw 2026.12.2 installed the plugin with `openclaw plugins install git:...`, ran agent turns with real tool calls (from a local stand-in model), and `openclaw usage-telemetry tools send --yes` delivered the tool usage report to the listener code from `receiver/template.yaml`, which answered `204`. | |
+| Installing from Git, following step 3 as written: a stock OpenClaw 2026.12.2 installed the plugin with `openclaw plugins install git:...` and ran agent turns with real tool calls (from a local stand-in model). | |
 
 ## Set up
 
@@ -166,27 +166,20 @@ Sending stops right away, without restarting the Gateway. This also removes the
 **Usage telemetry** page. `openclaw plugins enable usage-telemetry` turns it
 back on.
 
-## Review and send in the Control UI
+## See what the next send carries
 
-In the sidebar, open the **…** menu and choose **Usage telemetry**. The page counts tool use from
-your chat history on this Gateway with your own access: you see counts only for
-sessions you can open.
+There is no send button: sending happens only once a day. In the Control UI
+sidebar, open the **…** menu and choose **Usage telemetry**. The page shows the
+counts waiting for the next send, for every session on this Gateway, and when it
+last sent. Choose **See what’s sent** for the table, or **Exact file** for the
+bytes the next send will post. **Save a copy** downloads that file.
 
-1. Choose **Review and send**.
-2. Check the table, or switch to **Exact file** to see the bytes that would be
-   sent.
-3. Choose **Send to OpenClaw**, or **Save a copy** to keep the file without
-   sending it.
-
-## Review and send from the terminal
+From the terminal:
 
 ```bash
 openclaw usage-telemetry tools              # print the counts and the exact file
 openclaw usage-telemetry tools save counts.csv
-openclaw usage-telemetry tools send         # print the file, then ask before sending
 ```
-
-`openclaw usage-telemetry tools send --yes` sends without asking, for scripts.
 
 ## What the tool usage report contains
 
@@ -232,8 +225,8 @@ Each send posts the file once to the address set in step 2. The listener accepts
 only this format and limits how often one address can send. It stores the file
 and nothing else: the sender's address is held in memory for up to an hour for
 that limit and never stored, though AWS itself receives it with each request.
-If the listener is unavailable when you send by hand, the plugin says it
-couldn't send and doesn't retry.
+If the listener is unavailable, the counts are kept and sent with the next
+day's.
 
 ## Develop
 

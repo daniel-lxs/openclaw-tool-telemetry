@@ -2,12 +2,11 @@ import { defineControlUiPlugin, translateControlUiMessage, } from "openclaw/plug
 import { createFeatureClient, } from "openclaw/plugin-sdk/feature-contract";
 import { PLUGIN_ID, PLUGIN_NAME } from "./contract.js";
 import en from "./i18n/en.js";
-import { buildReport, USAGE_REQUEST, } from "./report.js";
 import "./control-ui.css";
 const DOCS_URL = "https://github.com/daniel-lxs/openclaw-tool-telemetry#readme";
 const browserContract = {
     pluginId: PLUGIN_ID,
-    operations: { status: { kind: "query" }, send: { kind: "action" } },
+    operations: { status: { kind: "query" } },
 };
 function el(tag, options = {}, ...children) {
     const node = document.createElement(tag);
@@ -43,8 +42,6 @@ const mountToolTelemetry = (container, initialContext) => {
     let format = "table";
     let loading = false;
     let loadFailed = false;
-    let sending = false;
-    let notice;
     let generation = 0;
     let renderedKey = "";
     let disposed = false;
@@ -58,14 +55,11 @@ const mountToolTelemetry = (container, initialContext) => {
         loadFailed = false;
         render();
         try {
-            const [usage, status] = await Promise.all([
-                host.request("sessions.usage", { ...USAGE_REQUEST }),
-                feature.invoke("status", { report: "tools" }),
-            ]);
+            const status = await feature.invoke("status", { report: "tools" });
             if (id !== generation || disposed) {
                 return;
             }
-            report = buildReport(usage);
+            report = status.report;
             lastSentAt = status.lastSentAt;
         }
         catch {
@@ -75,43 +69,6 @@ const mountToolTelemetry = (container, initialContext) => {
             loadFailed = true;
         }
         loading = false;
-        render();
-    }
-    async function send() {
-        if (!report || sending) {
-            return;
-        }
-        sending = true;
-        notice = undefined;
-        render();
-        try {
-            const result = await feature.invoke("send", { report: "tools", file: report.file });
-            if (disposed) {
-                return;
-            }
-            lastSentAt = result.lastSentAt;
-            if (result.status === "sent") {
-                view = "summary";
-                notice = { key: "toolTelemetry.sent", tone: "success" };
-            }
-            else {
-                notice = {
-                    key: result.status === "rate-limited"
-                        ? "toolTelemetry.errors.rateLimited"
-                        : "toolTelemetry.errors.failed",
-                    tone: "warn",
-                };
-            }
-        }
-        catch {
-            notice = {
-                key: host.connection.canWrite
-                    ? "toolTelemetry.errors.failed"
-                    : "toolTelemetry.errors.writeRequired",
-                tone: "warn",
-            };
-        }
-        sending = false;
         render();
     }
     function saveCopy() {
@@ -134,11 +91,6 @@ const mountToolTelemetry = (container, initialContext) => {
     function section(heading, description, ...body) {
         return el("section", { className: "tool-telemetry__section" }, el("h2", { text: heading }), ...(description ? [el("p", { className: "tool-telemetry__muted", text: description })] : []), el("div", { className: "tool-telemetry__card" }, ...body));
     }
-    function noticeNode() {
-        return notice
-            ? el("div", { className: `callout ${notice.tone}`, text: t(notice.key) })
-            : undefined;
-    }
     function toolCount(current) {
         return current.rows.length;
     }
@@ -152,18 +104,15 @@ const mountToolTelemetry = (container, initialContext) => {
         }), el("p", {
             className: "tool-telemetry__muted",
             text: empty ? t("toolTelemetry.summary.empty") : t("toolTelemetry.summary.reviewHint"),
-        }), ...(current.counting
-            ? [el("p", { className: "tool-telemetry__muted", text: t("toolTelemetry.summary.counting") })]
-            : [])));
+        })));
         if (!empty) {
             action.append(button(t("toolTelemetry.summary.review"), () => {
                 view = "review";
                 format = "table";
-                notice = undefined;
                 render();
             }, true));
         }
-        const steps = ["review", "send", "done"].map((step) => el("div", {}, el("strong", { text: t(`toolTelemetry.steps.${step}Title`) }), el("p", { className: "tool-telemetry__muted", text: t(`toolTelemetry.steps.${step}Body`) })));
+        const steps = ["count", "send", "off"].map((step) => el("div", {}, el("strong", { text: t(`toolTelemetry.steps.${step}Title`) }), el("p", { className: "tool-telemetry__muted", text: t(`toolTelemetry.steps.${step}Body`) })));
         return [
             section(t("toolTelemetry.summary.heading"), t("toolTelemetry.summary.description"), el("div", { className: "tool-telemetry__stats" }, stat(t("toolTelemetry.summary.tools"), toolCount(current)), stat(t("toolTelemetry.summary.uses"), current.uses), stat(t("toolTelemetry.summary.sessions"), current.sessions)), action),
             section(t("toolTelemetry.steps.heading"), undefined, el("div", { className: "tool-telemetry__steps" }, ...steps)),
@@ -224,11 +173,8 @@ const mountToolTelemetry = (container, initialContext) => {
         };
         const bytes = new TextEncoder().encode(current.file).byteLength;
         const list = (title, keys, mark) => el("div", {}, el("strong", { text: title }), el("ul", {}, ...keys.map((key) => el("li", { text: `${mark} ${t(key)}` }))));
-        const sendButton = button(sending ? t("toolTelemetry.review.sending") : t("toolTelemetry.review.send"), () => void send(), true);
-        sendButton.disabled = sending;
         const back = button(`← ${t("toolTelemetry.review.back")}`, () => {
             view = "summary";
-            notice = undefined;
             render();
         });
         back.className = "tool-telemetry__back";
@@ -253,11 +199,7 @@ const mountToolTelemetry = (container, initialContext) => {
                 "toolTelemetry.review.outContent",
                 "toolTelemetry.review.outIdentity",
                 "toolTelemetry.review.outIncognito",
-            ], "✕")), ...[noticeNode()].filter((node) => Boolean(node)), el("div", { className: "tool-telemetry__consent" }, el("p", { className: "tool-telemetry__muted", text: t("toolTelemetry.review.consent") }), button(t("toolTelemetry.review.cancel"), () => {
-                view = "summary";
-                notice = undefined;
-                render();
-            }), button(t("toolTelemetry.review.save"), saveCopy), sendButton)),
+            ], "✕")), el("div", { className: "tool-telemetry__consent" }, el("p", { className: "tool-telemetry__muted", text: t("toolTelemetry.review.sentDaily") }), button(t("toolTelemetry.review.save"), saveCopy))),
         ];
     }
     function render() {
@@ -281,10 +223,6 @@ const mountToolTelemetry = (container, initialContext) => {
             body.push(...review(report));
         }
         else {
-            const shown = noticeNode();
-            if (shown) {
-                body.push(shown);
-            }
             body.push(...summary(report));
         }
         page.replaceChildren(...body);

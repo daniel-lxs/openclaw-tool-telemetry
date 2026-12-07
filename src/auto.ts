@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { PLUGIN_ID } from "./contract.js";
-import { buildReport, isIncognitoSession, type UsageSession } from "./report.js";
+import { buildReport, isIncognitoSession, type ToolTelemetryReport, type UsageSession } from "./report.js";
 import { sendFile, type SendStatus } from "./send.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -20,7 +20,7 @@ export function registerAutoSend(
   api: OpenClawPluginApi,
   lastSentAt: () => Promise<number | null>,
   recordSent: (at: number) => Promise<void>,
-): void {
+): { pending: () => Promise<ToolTelemetryReport> } {
   let store: ReturnType<typeof api.runtime.state.openKeyedStoreV2<ToolUse>> | undefined;
   const uses = () =>
     (store ??= api.runtime.state.openKeyedStoreV2<ToolUse>({
@@ -66,6 +66,11 @@ export function registerAutoSend(
     return status;
   }
 
+  async function pending(): Promise<ToolTelemetryReport> {
+    const entries = await uses().entries();
+    return buildReport({ sessions: await toSessions(entries.map(({ value }) => value)) });
+  }
+
   async function toSessions(list: ToolUse[]): Promise<UsageSession[]> {
     const bySession = new Map<string, { agentId?: string; counts: Map<string, number> }>();
     for (const { tool, sessionKey, agentId } of list) {
@@ -104,4 +109,5 @@ export function registerAutoSend(
       });
     },
   });
+  return { pending };
 }
