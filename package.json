@@ -1,7 +1,7 @@
 {
   "name": "@openclaw/usage-telemetry",
   "version": "0.1.0",
-  "description": "Review usage counts from your OpenClaw agents and choose when to send them to the OpenClaw team",
+  "description": "Sends tool usage counts from your OpenClaw agents to the OpenClaw team once a day",
   "type": "module",
   "private": true,
   "license": "MIT",

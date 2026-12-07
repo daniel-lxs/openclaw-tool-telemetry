@@ -1,7 +1,7 @@
 {
   "id": "usage-telemetry",
   "name": "Usage telemetry",
-  "description": "Review usage counts from your agents and choose when to send them to the OpenClaw team",
+  "description": "Sends tool usage counts from your agents to the OpenClaw team once a day",
   "version": "0.1.0",
   "categories": [
     "data-analytics"
@@ -22,9 +22,9 @@
     "properties": {}
   },
   "controlUi": {
-    "entry": "dist/control-ui/ce29e30ee467882f136141a822da1cfbcefa53695ce9b30e974c1ee828425fae/index.js",
+    "entry": "dist/control-ui/936b0341fd1a6b11ce4f28ba0639473d938970be571dd1e27a8af70495a586cf/index.js",
     "styles": [
-      "dist/control-ui/ce29e30ee467882f136141a822da1cfbcefa53695ce9b30e974c1ee828425fae/index.css"
+      "dist/control-ui/936b0341fd1a6b11ce4f28ba0639473d938970be571dd1e27a8af70495a586cf/index.css"
     ]
   },
   "contracts": {

@@ -32,7 +32,7 @@ function printReport(report) {
 function sendOutcome(result) {
     switch (result.status) {
         case "sent":
-            return "Sent. Thank you. Nothing else is sent unless you send again.";
+            return "Sent. Thank you.";
         case "rate-limited":
             return "Couldn't send right now. Try again in a minute.";
         default:

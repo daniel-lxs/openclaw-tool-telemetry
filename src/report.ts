@@ -61,8 +61,10 @@ function sourceOf(entry: ToolReportEntry | undefined): string {
   return SOURCE.test(source) ? source : "unknown";
 }
 
+export const isIncognitoSession = (key: string) => INCOGNITO_SESSION.test(key);
+
 export function buildReport(usage: UsageResponse): ToolTelemetryReport {
-  const sessions = (usage.sessions ?? []).filter((session) => !INCOGNITO_SESSION.test(session.key));
+  const sessions = (usage.sessions ?? []).filter((session) => !isIncognitoSession(session.key));
   const owners = new Map<string, ToolReportEntry>();
   for (const session of sessions) {
     const tools = session.contextWeight?.tools;

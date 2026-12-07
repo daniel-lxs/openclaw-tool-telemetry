@@ -1,11 +1,12 @@
 import { defineFeaturePlugin } from "openclaw/plugin-sdk/feature-plugin";
+import { registerAutoSend } from "./auto.js";
 import { contract, PLUGIN_ID, PLUGIN_NAME } from "./contract.js";
 import { sendFile } from "./send.js";
 
 export default defineFeaturePlugin({
   contract,
   name: PLUGIN_NAME,
-  description: "Review usage counts from your agents and choose when to send them to the OpenClaw team",
+  description: "Sends tool usage counts from your agents to the OpenClaw team once a day",
   setup(api) {
     api.registerCli(
       async (context) => {
@@ -29,6 +30,11 @@ export default defineFeaturePlugin({
         maxEntries: 16,
       }));
     const lastSentAt = async (report: string) => (await sends().lookup(report))?.at ?? null;
+    registerAutoSend(
+      api,
+      () => lastSentAt("tools"),
+      (at) => sends().register("tools", { at }),
+    );
     return {
       status: async ({ report }) => ({ lastSentAt: await lastSentAt(report) }),
       async send({ report, file }) {
@@ -43,3 +49,4 @@ export default defineFeaturePlugin({
     };
   },
 });
+

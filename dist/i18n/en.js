@@ -1,6 +1,6 @@
 export default {
     toolTelemetry: {
-        subtitle: "See usage counts from your agents, and choose when to send them to the OpenClaw team. Nothing is sent until you review it.",
+        subtitle: "See which tools your agents use. Once a day, this Gateway sends those counts to the OpenClaw team, with no name or ID. You can turn that off.",
         learnMore: "Learn more",
         loading: "Counting tool use",
         connectGateway: "Connect to the Gateway to see your tool counts.",
@@ -26,8 +26,8 @@ export default {
             reviewBody: "See the table, or the exact file that would be sent.",
             sendTitle: "2. Send",
             sendBody: "One click sends that file once. No name or ID is attached.",
-            doneTitle: "3. Done",
-            doneBody: "Nothing is sent again unless you come back and send again.",
+            doneTitle: "3. Every day",
+            doneBody: "New counts are also sent once a day on their own, until you turn that off.",
         },
         review: {
             back: "Back",
@@ -61,7 +61,7 @@ export default {
             send: "Send to OpenClaw",
             sending: "Sending",
         },
-        sent: "Sent. Thank you. Nothing else is sent unless you send again.",
+        sent: "Sent. Thank you.",
         errors: {
             rateLimited: "Couldn’t send right now. Try again in a minute.",
             failed: "Couldn’t send. Try again later.",

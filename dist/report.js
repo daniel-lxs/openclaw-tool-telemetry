@@ -22,8 +22,9 @@ function sourceOf(entry) {
             : (entry?.sourceName ?? "unknown");
     return SOURCE.test(source) ? source : "unknown";
 }
+export const isIncognitoSession = (key) => INCOGNITO_SESSION.test(key);
 export function buildReport(usage) {
-    const sessions = (usage.sessions ?? []).filter((session) => !INCOGNITO_SESSION.test(session.key));
+    const sessions = (usage.sessions ?? []).filter((session) => !isIncognitoSession(session.key));
     const owners = new Map();
     for (const session of sessions) {
         const tools = session.contextWeight?.tools;
