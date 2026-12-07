@@ -24,7 +24,7 @@ point the plugin at it, install the plugin from GitHub.
 | --- | --- |
 | The commands in steps 1.1, 1.3 and 1.4 below, run as written against LocalStack (a local AWS emulator) in December 2026: the stack deployed, the valid sample got `204` and was stored once, the malformed one got `400` and stored nothing, and the stack and bucket were removed cleanly afterwards. | Real AWS. LocalStack does not check IAM permissions by default, so the permissions in step 1.2 are worked out from the template, not proven. |
 | `npm test` in `receiver/`: format, size and rate-limit checks, storage, and Discord posting, against a fake bucket and webhook. | A real Discord channel. |
-| `npm test` at the root: the plugin's counting and file format. | Installing from github.com itself: the run below installed the same commit through the same `git:` installer from a local copy of the repository. |
+| `npm test` at the root: the plugin's counting and file format. | Installing from github.com itself: the run below installed the same commit through the same `git:` installer from a local copy of the repository. The current `main` on GitHub, which has no committed `dist/`, fails there with `extension entry not found: ./dist/index.js`. |
 | Installing from Git, following step 3 as written: a stock OpenClaw 2026.12.2 installed the plugin with `openclaw plugins install git:...`, ran agent turns with real tool calls (from a local stand-in model), and `openclaw usage-telemetry tools send --yes` delivered the tool usage report to the listener code from `receiver/template.yaml`, which answered `204`. | |
 
 ## Set up
@@ -145,7 +145,7 @@ openclaw plugins update usage-telemetry
 
 ## Review and send in the Control UI
 
-Open **Pages → Usage telemetry** in the sidebar. The page counts tool use from
+In the sidebar, open the **…** menu and choose **Usage telemetry**. The page counts tool use from
 your chat history on this Gateway with your own access: you see counts only for
 sessions you can open.
 
