@@ -204,8 +204,10 @@ that record it that way. On older versions those calls count as `exec`.
 
 The file carries no identifier, but sending it is not anonymous: AWS, and
 Cloudflare if it sits in front of the listener, sees the internet address of
-the computer that sends it, even though the listener doesn't log it. A sent
-file also can't be found and removed later.
+the computer that sends it, even though the listener doesn't log it. Once
+sent, the sender can't take the file back: it is kept in the listener's bucket
+for 30 days and then deleted. If the listener also posts to a Discord channel,
+that copy stays until someone deletes it.
 
 ## Where it goes
 
