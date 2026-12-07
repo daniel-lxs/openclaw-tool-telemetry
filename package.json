@@ -1,7 +1,7 @@
 {
-  "name": "@openclaw/tool-telemetry",
+  "name": "@openclaw/usage-telemetry",
   "version": "0.1.0",
-  "description": "See which tools your OpenClaw agents use and send those counts to the OpenClaw team",
+  "description": "Review usage counts from your OpenClaw agents and choose when to send them to the OpenClaw team",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -9,10 +9,7 @@
     "build": "tsc -p tsconfig.json && openclaw plugins build",
     "test": "node --test \"test/*.test.ts\"",
     "validate": "openclaw plugins validate --json",
-    "pack": "openclaw plugins pack --json",
-    "release:check": "npm test && npm run build && npm run validate && npm run publish:clawhub -- --dry-run",
-    "release": "npm run build && npm run publish:clawhub -- --wait",
-    "publish:clawhub": "clawhub package publish . --owner openclaw --source-repo \"$(git remote get-url origin)\" --source-commit \"$(git rev-parse HEAD)\""
+    "pack": "openclaw plugins pack --json"
   },
   "files": [
     "dist",
@@ -28,7 +25,6 @@
     "typebox": "1.4.3"
   },
   "devDependencies": {
-    "clawhub": "0.27.0",
     "esbuild": "0.28.2",
     "openclaw": "2026.12.2",
     "typescript": "7.0.2"

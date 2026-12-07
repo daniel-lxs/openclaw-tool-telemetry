@@ -1,17 +1,26 @@
+import type { ReportKind } from "./contract.js";
 import { isValidFile } from "./report.js";
 
-export const TOOL_TELEMETRY_ENDPOINT = "https://telemetry.openclaw.ai/api/tool-usage";
+/** Each report has its own format check and listener; tool counts are the first. */
+const REPORTS: Record<ReportKind, { isValid: (file: string) => boolean; endpoint: () => string }> = {
+  tools: {
+    isValid: isValidFile,
+    endpoint: () =>
+      process.env.OPENCLAW_USAGE_TELEMETRY_TOOLS_ENDPOINT?.trim() ||
+      "https://telemetry.openclaw.ai/api/tool-usage",
+  },
+};
 
 export type SendStatus = "sent" | "invalid" | "rate-limited" | "failed";
 
 /** One attempt, no retry: the person decides whether to send again. */
-export async function sendFile(file: string): Promise<SendStatus> {
-  if (!isValidFile(file)) {
+export async function sendFile(report: ReportKind, file: string): Promise<SendStatus> {
+  const { isValid, endpoint } = REPORTS[report];
+  if (!isValid(file)) {
     return "invalid";
   }
-  const endpoint = process.env.OPENCLAW_TOOL_TELEMETRY_ENDPOINT?.trim() || TOOL_TELEMETRY_ENDPOINT;
   try {
-    const response = await fetch(endpoint, {
+    const response = await fetch(endpoint(), {
       method: "POST",
       headers: {
         "content-type": "text/csv; charset=utf-8",

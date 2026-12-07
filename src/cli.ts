@@ -4,8 +4,7 @@ import type { GatewayRpcOpts } from "openclaw/plugin-sdk/gateway-runtime";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { defaultRuntime } from "openclaw/plugin-sdk/runtime-env";
 import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
-import type { ToolTelemetryContract } from "./contract.js";
-import { TOOL_TELEMETRY_NAME } from "./name.js";
+import { PLUGIN_ID, PLUGIN_NAME, type UsageTelemetryContract } from "./contract.js";
 import {
   buildReport,
   REPORT_DAYS,
@@ -15,7 +14,7 @@ import {
 } from "./report.js";
 
 type CliContext = Parameters<Parameters<OpenClawPluginApi["registerCli"]>[0]>[0];
-type SendResult = FeatureOutput<ToolTelemetryContract, "send">;
+type SendResult = FeatureOutput<UsageTelemetryContract, "send">;
 type SendOptions = GatewayRpcOpts & { yes?: boolean };
 
 async function call(
@@ -37,12 +36,12 @@ async function send(opts: GatewayRpcOpts, file: string): Promise<SendResult> {
   const result = await call(
     "plugins.sessionAction",
     opts,
-    { pluginId: "tool-telemetry", actionId: "send", payload: { file } },
+    { pluginId: PLUGIN_ID, actionId: "send", payload: { report: "tools", file } },
     "operator.write",
   );
   if (!isRecord(result) || result.ok !== true) {
     throw new Error(
-      `${TOOL_TELEMETRY_NAME} isn't turned on for this Gateway. Run openclaw plugins enable tool-telemetry, then try again.`,
+      `${PLUGIN_NAME} isn't turned on for this Gateway. Run openclaw plugins enable ${PLUGIN_ID}, then try again.`,
     );
   }
   return result.result as SendResult;
@@ -50,7 +49,7 @@ async function send(opts: GatewayRpcOpts, file: string): Promise<SendResult> {
 
 function printReport(report: ToolTelemetryReport): void {
   defaultRuntime.log(
-    `${TOOL_TELEMETRY_NAME}: ${report.uses} tool uses in ${report.sessions} sessions over the last ${REPORT_DAYS} days.`,
+    `Tool usage: ${report.uses} tool uses in ${report.sessions} sessions over the last ${REPORT_DAYS} days.`,
   );
   if (report.counting) {
     defaultRuntime.log(
@@ -84,14 +83,13 @@ async function run(action: () => Promise<void>): Promise<void> {
   }
 }
 
-export async function registerToolTelemetryCli({ program }: CliContext): Promise<void> {
+export async function registerUsageTelemetryCli({ program }: CliContext): Promise<void> {
   const { addGatewayClientOptions } = await import("openclaw/plugin-sdk/gateway-runtime");
+  const root = program
+    .command(PLUGIN_ID)
+    .description(`Review usage counts and send them to the OpenClaw team (${PLUGIN_NAME})`);
   const command = addGatewayClientOptions(
-    program
-      .command("tool-telemetry")
-      .description(
-        `Review your tool counts and send them to the OpenClaw team (${TOOL_TELEMETRY_NAME})`,
-      ),
+    root.command("tools").description("Review which tools your agents used, and send those counts"),
   )
     .option("--json", "Emit JSON", false)
     .action((opts: GatewayRpcOpts) =>
@@ -102,7 +100,7 @@ export async function registerToolTelemetryCli({ program }: CliContext): Promise
           return;
         }
         printReport(report);
-        defaultRuntime.log("To send it, run: openclaw tool-telemetry send");
+        defaultRuntime.log(`To send it, run: openclaw ${PLUGIN_ID} tools send`);
       }),
     );
 

@@ -1,7 +1,7 @@
 export default {
   toolTelemetry: {
     subtitle:
-      "See which tools your agents used in the last 30 days, and send those counts to the OpenClaw team.",
+      "See usage counts from your agents, and choose when to send them to the OpenClaw team. Nothing is sent until you review it.",
     learnMore: "Learn more",
     loading: "Counting tool use",
     connectGateway: "Connect to the Gateway to see your tool counts.",
@@ -9,8 +9,8 @@ export default {
     loadFailed: "Couldn’t count tool use. Try again.",
     retry: "Try again",
     summary: {
-      heading: "Your last 30 days",
-      description: "Counted on this Gateway from your chat history.",
+      heading: "Tool usage, last 30 days",
+      description: "Which tools your agents used, counted on this Gateway from your chat history.",
       tools: "Tools used",
       uses: "Times used",
       sessions: "Sessions",

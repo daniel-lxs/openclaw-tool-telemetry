@@ -1,23 +1,22 @@
 import { defineFeaturePlugin } from "openclaw/plugin-sdk/feature-plugin";
-import { contract } from "./contract.js";
-import { TOOL_TELEMETRY_NAME } from "./name.js";
+import { contract, PLUGIN_ID, PLUGIN_NAME } from "./contract.js";
 import { sendFile } from "./send.js";
 
 export default defineFeaturePlugin({
   contract,
-  name: TOOL_TELEMETRY_NAME,
-  description: "See which tools your agents use and send those counts to the OpenClaw team",
+  name: PLUGIN_NAME,
+  description: "Review usage counts from your agents and choose when to send them to the OpenClaw team",
   setup(api) {
     api.registerCli(
       async (context) => {
-        const { registerToolTelemetryCli } = await import("./cli.js");
-        await registerToolTelemetryCli(context);
+        const { registerUsageTelemetryCli } = await import("./cli.js");
+        await registerUsageTelemetryCli(context);
       },
       {
         descriptors: [
           {
-            name: "tool-telemetry",
-            description: "Review your tool counts and send them to the OpenClaw team",
+            name: PLUGIN_ID,
+            description: "Review usage counts and send them to the OpenClaw team",
             hasSubcommands: true,
           },
         ],
@@ -27,18 +26,18 @@ export default defineFeaturePlugin({
     const sends = () =>
       (store ??= api.runtime.state.openKeyedStoreV2<{ at: number }>({
         namespace: "sends",
-        maxEntries: 1,
+        maxEntries: 16,
       }));
-    const lastSentAt = async () => (await sends().lookup("last"))?.at ?? null;
+    const lastSentAt = async (report: string) => (await sends().lookup(report))?.at ?? null;
     return {
-      status: async () => ({ lastSentAt: await lastSentAt() }),
-      async send({ file }) {
-        const status = await sendFile(file);
+      status: async ({ report }) => ({ lastSentAt: await lastSentAt(report) }),
+      async send({ report, file }) {
+        const status = await sendFile(report, file);
         if (status !== "sent") {
-          return { status, lastSentAt: await lastSentAt() };
+          return { status, lastSentAt: await lastSentAt(report) };
         }
         const at = Date.now();
-        await sends().register("last", { at });
+        await sends().register(report, { at });
         return { status, lastSentAt: at };
       },
     };

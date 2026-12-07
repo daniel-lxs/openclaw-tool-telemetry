@@ -7,9 +7,8 @@ import {
   createFeatureClient,
   type FeatureClientContract,
 } from "openclaw/plugin-sdk/feature-contract";
-import type { ToolTelemetryContract } from "./contract.js";
+import { PLUGIN_ID, PLUGIN_NAME, type UsageTelemetryContract } from "./contract.js";
 import en from "./i18n/en.js";
-import { TOOL_TELEMETRY_NAME } from "./name.js";
 import {
   buildReport,
   USAGE_REQUEST,
@@ -18,12 +17,12 @@ import {
 } from "./report.js";
 import "./control-ui.css";
 
-const DOCS_URL = "https://clawhub.ai/openclaw/plugins/tool-telemetry";
+const DOCS_URL = "https://github.com/daniel-lxs/openclaw-tool-telemetry#readme";
 
 const browserContract = {
-  pluginId: "tool-telemetry",
+  pluginId: PLUGIN_ID,
   operations: { status: { kind: "query" }, send: { kind: "action" } },
-} satisfies FeatureClientContract<ToolTelemetryContract>;
+} satisfies FeatureClientContract<UsageTelemetryContract>;
 
 type Notice = { key: string; tone: "success" | "warn" };
 
@@ -58,7 +57,7 @@ function button(label: string, onClick: () => void, primary = false): HTMLButton
 
 const mountToolTelemetry: ControlUiView = (container, initialContext) => {
   const host = initialContext.host;
-  const feature = createFeatureClient<ToolTelemetryContract>(browserContract, host);
+  const feature = createFeatureClient<UsageTelemetryContract>(browserContract, host);
   const t = (key: string, params?: Record<string, string>) =>
     translateControlUiMessage(() => en, host.locale, key, params);
   let context = initialContext;
@@ -88,7 +87,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
     try {
       const [usage, status] = await Promise.all([
         host.request<UsageResponse>("sessions.usage", { ...USAGE_REQUEST }),
-        feature.invoke("status", {}),
+        feature.invoke("status", { report: "tools" }),
       ]);
       if (id !== generation || disposed) {
         return;
@@ -113,7 +112,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
     notice = undefined;
     render();
     try {
-      const result = await feature.invoke("send", { file: report.file });
+      const result = await feature.invoke("send", { report: "tools", file: report.file });
       if (disposed) {
         return;
       }
@@ -161,7 +160,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
     return el(
       "header",
       {},
-      el("h1", { text: TOOL_TELEMETRY_NAME }),
+      el("h1", { text: PLUGIN_NAME }),
       el("p", { className: "tool-telemetry__subtitle" }, `${t("toolTelemetry.subtitle")} `, learnMore),
     );
   }
@@ -476,16 +475,16 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
 };
 
 export default defineControlUiPlugin({
-  id: "tool-telemetry",
+  id: PLUGIN_ID,
   activate(host) {
     const disposePage = host.ui.registerPage({
       id: "overview",
-      label: TOOL_TELEMETRY_NAME,
+      label: PLUGIN_NAME,
       mount: mountToolTelemetry,
     });
     const disposeNavigation = host.ui.registerNavigation({
       id: "overview",
-      label: TOOL_TELEMETRY_NAME,
+      label: PLUGIN_NAME,
       page: { id: "overview" },
       icon: "barChart",
     });

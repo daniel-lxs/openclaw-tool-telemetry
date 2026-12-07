@@ -1,7 +1,7 @@
 {
-  "id": "tool-telemetry",
-  "name": "Tool telemetry",
-  "description": "See which tools your agents use and send those counts to the OpenClaw team",
+  "id": "usage-telemetry",
+  "name": "Usage telemetry",
+  "description": "Review usage counts from your agents and choose when to send them to the OpenClaw team",
   "version": "0.1.0",
   "categories": [
     "data-analytics"
@@ -11,8 +11,8 @@
   },
   "cliCommands": [
     {
-      "name": "tool-telemetry",
-      "description": "Review your tool counts and send them to the OpenClaw team",
+      "name": "usage-telemetry",
+      "description": "Review usage counts and send them to the OpenClaw team",
       "hasSubcommands": true
     }
   ],
@@ -22,9 +22,9 @@
     "properties": {}
   },
   "controlUi": {
-    "entry": "dist/control-ui/48c93bf3019ab9818eb944b6fd6b88539f691ab02dc1227a91522332407ea317/index.js",
+    "entry": "dist/control-ui/ce29e30ee467882f136141a822da1cfbcefa53695ce9b30e974c1ee828425fae/index.js",
     "styles": [
-      "dist/control-ui/48c93bf3019ab9818eb944b6fd6b88539f691ab02dc1227a91522332407ea317/index.css"
+      "dist/control-ui/ce29e30ee467882f136141a822da1cfbcefa53695ce9b30e974c1ee828425fae/index.css"
     ]
   },
   "contracts": {

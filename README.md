@@ -1,19 +1,22 @@
-# Tool telemetry
+# Usage telemetry
 
-An OpenClaw plugin that shows which tools your agents used in the last 30 days
-and, only when you choose **Send to OpenClaw**, sends those counts to the
-OpenClaw team. The team uses them to decide which tools OpenClaw keeps ready by
-default.
+An OpenClaw plugin that shows usage counts from your agents and, only when you
+choose **Send to OpenClaw**, sends them to the OpenClaw team. Each kind of count
+is its own report that you review and send on its own.
+
+The first report is **tool usage**: which tools your agents used in the last 30
+days. The team uses it to decide which tools OpenClaw keeps ready by default.
 
 This repository has two parts:
 
 - **The plugin**, at the repository root (`src/`).
-- **The listener**, in [`receiver/`](receiver/): an AWS Lambda anyone can `POST`
-  a report to, with no credentials in the plugin. It stores each report in a
-  private S3 bucket and can also post it to a Discord channel.
+- **The tool usage listener**, in [`receiver/`](receiver/): an AWS Lambda anyone
+  can `POST` a tool usage report to, with no credentials in the plugin. It
+  stores each report in a private S3 bucket and can also post it to a Discord
+  channel.
 
 To put it into service, follow [Set up](#set-up) in order: deploy the listener,
-point the plugin at it, publish the plugin, install it.
+point the plugin at it, install the plugin from GitHub.
 
 ## What is tested
 
@@ -21,8 +24,8 @@ point the plugin at it, publish the plugin, install it.
 | --- | --- |
 | The commands in steps 1.1, 1.3 and 1.4 below, run as written against LocalStack (a local AWS emulator) in December 2026: the stack deployed, the valid sample got `204` and was stored once, the malformed one got `400` and stored nothing, and the stack and bucket were removed cleanly afterwards. | Real AWS. LocalStack does not check IAM permissions by default, so the permissions in step 1.2 are worked out from the template, not proven. |
 | `npm test` in `receiver/`: format, size and rate-limit checks, storage, and Discord posting, against a fake bucket and webhook. | A real Discord channel. |
-| `npm test` at the root: the plugin's counting and file format. | Publishing to ClawHub and installing from there. |
-| Plugin and listener together, following steps 1, 2 and 4 as written: a real OpenClaw 2026.12.2 Gateway with the plugin installed from a local build ran agent turns with real tool calls (from a local stand-in model), and `openclaw tool-telemetry send --yes` delivered the report to the listener in LocalStack 4.14. The stored object was byte for byte the file the plugin showed. The same file with a free-text row, sent as `text/plain`, a `GET` and a 40 KB body got `400`, `415`, `405` and `413` and stored nothing. | |
+| `npm test` at the root: the plugin's counting and file format. | Installing from github.com itself: the run below installed the same commit through the same `git:` installer from a local copy of the repository. |
+| Installing from Git, following step 3 as written: a stock OpenClaw 2026.12.2 installed the plugin with `openclaw plugins install git:...`, ran agent turns with real tool calls (from a local stand-in model), and `openclaw usage-telemetry tools send --yes` delivered the tool usage report to the listener code from `receiver/template.yaml`, which answered `204`. | |
 
 ## Set up
 
@@ -112,55 +115,37 @@ URL, including the trailing slash. That URL is what step 2 needs.
 
 ### 2. Point the plugin at the listener
 
-Set `TOOL_TELEMETRY_ENDPOINT` in [`src/send.ts`](src/send.ts) to the full
-`ListenerUrl`, including the trailing slash, and commit it. Every build after
-that sends there. Until then it holds a placeholder address that does not
+Set the `tools` endpoint in [`src/send.ts`](src/send.ts) to the full
+`ListenerUrl`, including the trailing slash, then run `npm run build` and commit
+both the source and `dist/`. Every install after that sends there. Until then it holds a placeholder address that does not
 resolve, so sending fails.
 
 To try one Gateway first without a new build, start it with
-`OPENCLAW_TOOL_TELEMETRY_ENDPOINT` set to the same URL. That overrides the
+`OPENCLAW_USAGE_TELEMETRY_TOOLS_ENDPOINT` set to the same URL. That overrides the
 built-in address.
 
-### 3. Publish the plugin on ClawHub
-
-This publishes `@openclaw/tool-telemetry` under the `openclaw` owner. Anyone can
-install it from ClawHub once it is up. Use Node 24.16 or newer and a ClawHub
-account that can publish for `openclaw`. Run it from a clone whose `origin` is
-the repository the package should link to, with the step 2 commit pushed:
-ClawHub records that repository and commit.
+### 3. Install from GitHub
 
 ```bash
-npm ci
-npm run release:check   # tests, build, validate, then a dry run
-npx clawhub login       # first time on this computer
-npm run release         # publishes and waits for ClawHub's checks
+openclaw plugins install git:github.com/daniel-lxs/openclaw-tool-telemetry
 ```
 
-The dry run should end with `Dry run - nothing will be published.`, showing
-`Name: @openclaw/tool-telemetry` and the version. If any step prints an error,
-stop there.
+OpenClaw asks you to confirm installing from GitHub and to accept what the
+plugin can do. To install without being asked, for example from a script, add
+`--force --accept-capabilities`. To install a fixed version, add `@<tag>` or
+`@<commit>` to the address.
 
-### 4. Install
+The built plugin is committed in `dist/`, so the install needs no build step.
+
+To update later:
 
 ```bash
-openclaw plugins install @openclaw/tool-telemetry
+openclaw plugins update usage-telemetry
 ```
-
-Before it is on ClawHub, install a local build from the repository root:
-
-```bash
-npm ci
-npm run build
-npm run pack
-openclaw plugins install ./tool-telemetry.tgz --accept-capabilities --force
-```
-
-`--force` confirms installing from a local file instead of ClawHub. Without it
-the install is cancelled when nobody is there to confirm.
 
 ## Review and send in the Control UI
 
-Open **Pages → Tool telemetry** in the sidebar. The page counts tool use from
+Open **Pages → Usage telemetry** in the sidebar. The page counts tool use from
 your chat history on this Gateway with your own access: you see counts only for
 sessions you can open.
 
@@ -173,14 +158,14 @@ sessions you can open.
 ## Review and send from the terminal
 
 ```bash
-openclaw tool-telemetry              # print the counts and the exact file
-openclaw tool-telemetry save counts.csv
-openclaw tool-telemetry send         # print the file, then ask before sending
+openclaw usage-telemetry tools              # print the counts and the exact file
+openclaw usage-telemetry tools save counts.csv
+openclaw usage-telemetry tools send         # print the file, then ask before sending
 ```
 
-`openclaw tool-telemetry send --yes` sends without asking, for scripts.
+`openclaw usage-telemetry tools send --yes` sends without asking, for scripts.
 
-## What the file contains
+## What the tool usage report contains
 
 The file is CSV with one row per tool:
 
@@ -235,3 +220,6 @@ npm test
 npm run build
 npm run validate
 ```
+
+GitHub installs use `dist/` as committed, so run `npm run build` and commit
+`dist/` with every source change.
