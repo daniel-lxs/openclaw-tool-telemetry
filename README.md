@@ -202,8 +202,10 @@ that record it that way. On older versions those calls count as `exec`.
 - Session names or keys, your name, account, device, or any ID.
 - Incognito sessions.
 
-The file carries no identifier, so a sent file can't be traced back to you. It
-also can't be found and removed later.
+The file carries no identifier, but sending it is not anonymous: AWS, and
+Cloudflare if it sits in front of the listener, sees the internet address of
+the computer that sends it, even though the listener doesn't log it. A sent
+file also can't be found and removed later.
 
 ## Where it goes
 
