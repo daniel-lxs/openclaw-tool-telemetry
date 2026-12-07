@@ -1,11 +1,11 @@
 # Usage telemetry
 
-An OpenClaw plugin that shows usage counts from your agents and, only when you
-choose **Send to OpenClaw**, sends them to the OpenClaw team. Each kind of count
-is its own report that you review and send on its own.
+An OpenClaw plugin that sends usage counts from your agents to the OpenClaw
+team once a day, and shows you what it counts. It is on as soon as it is
+installed. To stop it, see [Turn it off](#turn-it-off).
 
-The first report is **tool usage**: which tools your agents used in the last 30
-days. The team uses it to decide which tools OpenClaw keeps ready by default.
+The first report is **tool usage**: which tools your agents used. The team uses
+it to decide which tools OpenClaw keeps ready by default.
 
 This repository has two parts:
 
@@ -25,6 +25,7 @@ point the plugin at it, install the plugin from GitHub.
 | The commands in steps 1.1, 1.3 and 1.4 below, run as written against LocalStack (a local AWS emulator) in December 2026: the stack deployed, the valid sample got `204` and was stored once, the malformed one got `400` and stored nothing, and the stack and bucket were removed cleanly afterwards. | Real AWS. LocalStack does not check IAM permissions by default, so the permissions in step 1.2 are worked out from the template, not proven. |
 | `npm test` in `receiver/`: format, size and rate-limit checks, storage, and Discord posting, against a fake bucket and webhook. | A real Discord channel. |
 | `npm test` at the root: the plugin's counting and file format. | Installing from github.com itself: the run below installed the same commit through the same `git:` installer from a local copy of the repository. The current `main` on GitHub, which has no committed `dist/`, fails there with `extension entry not found: ./dist/index.js`. |
+| Sending on its own, December 2026: a stock OpenClaw 2026.12.2 installed this branch through the same `git:` installer and ran agent turns with 4 `read` calls in 2 sessions. With the send interval shortened to 60 seconds, the plugin sent `read,4,2,core,481` to the listener code from `receiver/template.yaml` (`204`) with no send command run. After `openclaw plugins disable usage-telemetry` and 4 more `read` calls, nothing more arrived in the next 3 minutes. | The real one-day interval. |
 | Installing from Git, following step 3 as written: a stock OpenClaw 2026.12.2 installed the plugin with `openclaw plugins install git:...`, ran agent turns with real tool calls (from a local stand-in model), and `openclaw usage-telemetry tools send --yes` delivered the tool usage report to the listener code from `receiver/template.yaml`, which answered `204`. | |
 
 ## Set up
@@ -143,6 +144,28 @@ To update later:
 openclaw plugins update usage-telemetry
 ```
 
+## Sending once a day
+
+While the plugin is on, the Gateway counts each tool call as it finishes. Once
+a day it sends the counts since the last send, in the file format below, then
+starts counting again. A day with no tool use sends nothing. If a send fails,
+the counts are kept and sent with the next day's. Incognito sessions are never
+counted.
+
+The counts are kept on the Gateway until they are sent. Session names are used
+there to count sessions and to look up where each tool comes from; they are
+never sent.
+
+## Turn it off
+
+```bash
+openclaw plugins disable usage-telemetry
+```
+
+Sending stops right away, without restarting the Gateway. This also removes the
+**Usage telemetry** page. `openclaw plugins enable usage-telemetry` turns it
+back on.
+
 ## Review and send in the Control UI
 
 In the sidebar, open the **…** menu and choose **Usage telemetry**. The page counts tool use from
@@ -205,12 +228,12 @@ that copy stays until someone deletes it.
 
 ## Where it goes
 
-Send posts the file once to the address set in step 2. The listener accepts
+Each send posts the file once to the address set in step 2. The listener accepts
 only this format and limits how often one address can send. It stores the file
 and nothing else: the sender's address is held in memory for up to an hour for
 that limit and never stored, though AWS itself receives it with each request.
-If the listener is unavailable, the plugin says it couldn't send and doesn't
-retry.
+If the listener is unavailable when you send by hand, the plugin says it
+couldn't send and doesn't retry.
 
 ## Develop
 
@@ -220,6 +243,10 @@ npm test
 npm run build
 npm run validate
 ```
+
+To test daily sending without waiting a day, start the Gateway with
+`OPENCLAW_USAGE_TELEMETRY_SEND_EVERY_MS` set to a shorter interval, such as
+`60000`.
 
 GitHub installs use `dist/` as committed, so run `npm run build` and commit
 `dist/` with every source change.
