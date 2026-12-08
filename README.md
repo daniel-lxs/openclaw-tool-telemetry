@@ -116,7 +116,7 @@ URL, including the trailing slash. That URL is what step 2 needs.
 
 ### 2. Point the plugin at the listener
 
-Set the `tools` endpoint in [`src/send.ts`](src/send.ts) to the full
+Set `endpoint` in [`src/report/tools.ts`](src/report/tools.ts) to the full
 `ListenerUrl`, including the trailing slash, then run `npm run build` and commit
 both the source and `dist/`. Every install after that sends there. Until then it holds a placeholder address that does not
 resolve, so sending fails.
@@ -243,3 +243,12 @@ To test daily sending without waiting a day, start the Gateway with
 
 GitHub installs use `dist/` as committed, so run `npm run build` and commit
 `dist/` with every source change.
+
+### Add a report
+
+Each report is one file in `src/report/`. Copy
+[`src/report/tools.ts`](src/report/tools.ts) and change what it records, how it
+builds the file, its endpoint and the text people see. `npm run build` picks it
+up: the daily send, the Usage telemetry page and a new
+`openclaw usage-telemetry <id>` command all include it. Its endpoint can be
+overridden with `OPENCLAW_USAGE_TELEMETRY_<ID>_ENDPOINT`.

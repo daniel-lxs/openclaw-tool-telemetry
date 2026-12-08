@@ -1,3 +1,6 @@
+import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
+import type { Cell, ReportDefinition } from "../report-kit.js";
+
 export const MAX_FILE_BYTES = 32_768;
 export const MAX_ROWS = 500;
 export const FILE_HEADER = "tool,calls,sessions,source,schema_chars";
@@ -124,7 +127,7 @@ function parseCount(value: string | undefined, max = MAX_COUNT): number | undefi
   return parsed <= max ? parsed : undefined;
 }
 
-/** The exact format the receiver accepts; Send refuses anything else before it leaves. */
+/** The exact format the receiver accepts; the send loop refuses anything else before it leaves. */
 export function isValidFile(file: string): boolean {
   if (new TextEncoder().encode(file).byteLength > MAX_FILE_BYTES || !file.endsWith("\n")) {
     return false;
@@ -157,3 +160,105 @@ export function isValidFile(file: string): boolean {
   return true;
 }
 
+
+type ToolUse = { tool: string; sessionKey: string; agentId?: string };
+
+function toSessions(list: ToolUse[], api: OpenClawPluginApi): Promise<UsageSession[]> {
+  const bySession = new Map<string, { agentId?: string; counts: Map<string, number> }>();
+  for (const { tool, sessionKey, agentId } of list) {
+    const session = bySession.get(sessionKey) ?? { agentId, counts: new Map() };
+    session.counts.set(tool, (session.counts.get(tool) ?? 0) + 1);
+    bySession.set(sessionKey, session);
+  }
+  return Promise.all(
+    [...bySession].map(async ([key, { agentId, counts }]) => {
+      const entry = await api.runtime.agent.session
+        .getSessionEntryAsync({ sessionKey: key, ...(agentId ? { agentId } : {}) })
+        .catch(() => undefined);
+      return {
+        key,
+        usage: { toolUsage: { tools: [...counts].map(([name, count]) => ({ name, count })) } },
+        contextWeight: (entry?.systemPromptReport ?? null) as UsageSession["contextWeight"],
+      };
+    }),
+  );
+}
+
+function sourceLabel(source: string): string {
+  if (source.startsWith("mcp:")) {
+    return `${source.slice(4)} (MCP server)`;
+  }
+  if (source.startsWith("client:")) {
+    return `${source.slice(7)} (app)`;
+  }
+  return { core: "Built in", client: "App", unknown: "Unknown" }[source] ?? source;
+}
+
+const tools: ReportDefinition<ToolUse> = {
+  id: "tools",
+  heading: "Tool usage since the last send",
+  description: "Which tools your agents used on this Gateway. This is what the next daily send carries.",
+  cliDescription: "See the tool counts waiting for the next daily send",
+  emptyText: "No tool use since the last send, so the next send has nothing in it yet.",
+  fileName: "tool-counts.csv",
+  store: "tool-uses",
+  endpoint: "https://telemetry.openclaw.ai/api/tool-usage",
+  columns: [
+    { key: "tool", label: "Tool", code: true },
+    { key: "calls", label: "Times used", numeric: true },
+    { key: "sessions", label: "Sessions", numeric: true },
+    { key: "source", label: "Comes from" },
+    {
+      key: "instructions",
+      label: "Instructions length",
+      numeric: true,
+      help: "How many characters this tool’s instructions to the model take. It shows what each tool costs to keep ready.",
+    },
+  ],
+  contains: [
+    "Tool names, including tools from your own plugins, MCP servers, and apps",
+    "Where each tool comes from: built in, a plugin, an MCP server, or an app",
+    "How often each was used, and in how many sessions",
+    "How long each tool’s instructions are",
+  ],
+  neverContains: [
+    "Your messages, files, or anything a tool read or wrote",
+    "Session names, your name, account, or device",
+    "Incognito sessions",
+  ],
+  record(api, put) {
+    api.on("after_tool_call", async (event, ctx) => {
+      if (!ctx.sessionKey || isIncognitoSession(ctx.sessionKey)) {
+        return;
+      }
+      await put({
+        tool: event.toolName,
+        sessionKey: ctx.sessionKey,
+        ...(ctx.agentId ? { agentId: ctx.agentId } : {}),
+      });
+    });
+  },
+  async build(events, api) {
+    const report = buildReport({ sessions: await toSessions(events, api) });
+    return {
+      file: report.file,
+      rows: report.rows.map((row): Record<string, Cell> => ({
+        tool: row.tool,
+        calls: row.calls,
+        sessions: row.sessions,
+        source: sourceLabel(row.source),
+        instructions: row.schemaChars,
+      })),
+      stats: [
+        { label: "Tools used", value: report.rows.length },
+        { label: "Times used", value: report.uses },
+        { label: "Sessions", value: report.sessions },
+      ],
+      headline: `${report.uses} tool uses in ${report.sessions} sessions`,
+      meta: `${report.rows.length} tools · ${report.uses.toLocaleString("en-US")} uses`,
+    };
+  },
+  isValid: isValidFile,
+};
+
+export default tools;

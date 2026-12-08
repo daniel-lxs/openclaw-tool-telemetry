@@ -36,9 +36,8 @@ const mountToolTelemetry = (container, initialContext) => {
     const feature = createFeatureClient(browserContract, host);
     const t = (key, params) => translateControlUiMessage(() => en, host.locale, key, params);
     let context = initialContext;
-    let report;
-    let lastSentAt = null;
-    let view = "summary";
+    let reports;
+    let reviewing;
     let format = "table";
     let loading = false;
     let loadFailed = false;
@@ -55,12 +54,11 @@ const mountToolTelemetry = (container, initialContext) => {
         loadFailed = false;
         render();
         try {
-            const status = await feature.invoke("status", { report: "tools" });
+            const status = await feature.invoke("status", {});
             if (id !== generation || disposed) {
                 return;
             }
-            report = status.report;
-            lastSentAt = status.lastSentAt;
+            reports = status.reports;
         }
         catch {
             if (id !== generation || disposed) {
@@ -71,13 +69,10 @@ const mountToolTelemetry = (container, initialContext) => {
         loading = false;
         render();
     }
-    function saveCopy() {
-        if (!report) {
-            return;
-        }
+    function saveCopy(report) {
         const link = el("a");
         link.href = URL.createObjectURL(new Blob([report.file], { type: "text/csv" }));
-        link.download = "tool-counts.csv";
+        link.download = report.fileName;
         link.click();
         URL.revokeObjectURL(link.href);
     }
@@ -91,74 +86,50 @@ const mountToolTelemetry = (container, initialContext) => {
     function section(heading, description, ...body) {
         return el("section", { className: "tool-telemetry__section" }, el("h2", { text: heading }), ...(description ? [el("p", { className: "tool-telemetry__muted", text: description })] : []), el("div", { className: "tool-telemetry__card" }, ...body));
     }
-    function toolCount(current) {
-        return current.rows.length;
-    }
     function summary(current) {
         const stat = (label, value) => el("div", { className: "tool-telemetry__stat" }, el("span", { className: "tool-telemetry__muted", text: label }), el("strong", { text: value.toLocaleString(host.locale) }));
         const empty = current.rows.length === 0;
         const action = el("div", { className: "tool-telemetry__cta" }, el("div", {}, el("strong", {
-            text: lastSentAt
-                ? t("toolTelemetry.summary.sentOn", { date: date(lastSentAt) })
+            text: current.lastSentAt
+                ? t("toolTelemetry.summary.sentOn", { date: date(current.lastSentAt) })
                 : t("toolTelemetry.summary.notSent"),
         }), el("p", {
             className: "tool-telemetry__muted",
-            text: empty ? t("toolTelemetry.summary.empty") : t("toolTelemetry.summary.reviewHint"),
+            text: empty ? current.emptyText : t("toolTelemetry.summary.reviewHint"),
         })));
         if (!empty) {
             action.append(button(t("toolTelemetry.summary.review"), () => {
-                view = "review";
+                reviewing = current.id;
                 format = "table";
                 render();
             }, true));
         }
-        const steps = ["count", "send", "off"].map((step) => el("div", {}, el("strong", { text: t(`toolTelemetry.steps.${step}Title`) }), el("p", { className: "tool-telemetry__muted", text: t(`toolTelemetry.steps.${step}Body`) })));
-        return [
-            section(t("toolTelemetry.summary.heading"), t("toolTelemetry.summary.description"), el("div", { className: "tool-telemetry__stats" }, stat(t("toolTelemetry.summary.tools"), toolCount(current)), stat(t("toolTelemetry.summary.uses"), current.uses), stat(t("toolTelemetry.summary.sessions"), current.sessions)), action),
-            section(t("toolTelemetry.steps.heading"), undefined, el("div", { className: "tool-telemetry__steps" }, ...steps)),
-        ];
+        return section(current.heading, current.description, el("div", { className: "tool-telemetry__stats" }, ...current.stats.map(({ label, value }) => stat(label, value))), action);
+    }
+    function steps() {
+        const items = ["count", "send", "off"].map((step) => el("div", {}, el("strong", { text: t(`toolTelemetry.steps.${step}Title`) }), el("p", { className: "tool-telemetry__muted", text: t(`toolTelemetry.steps.${step}Body`) })));
+        return section(t("toolTelemetry.steps.heading"), undefined, el("div", { className: "tool-telemetry__steps" }, ...items));
     }
     function table(current) {
         const head = el("tr");
-        for (const [key, numeric] of [
-            ["tool", false],
-            ["calls", true],
-            ["sessions", true],
-            ["source", false],
-            ["instructions", true],
-        ]) {
+        for (const column of current.columns) {
             const th = el("th", {
-                className: numeric ? "tool-telemetry__num" : "",
-                text: t(`toolTelemetry.review.${key}`),
+                className: column.numeric ? "tool-telemetry__num" : "",
+                text: column.label,
             });
-            if (key === "instructions") {
-                th.title = t("toolTelemetry.review.instructionsHelp");
+            if (column.help) {
+                th.title = column.help;
             }
             head.append(th);
         }
-        const label = (index) => head.children[index]?.textContent ?? "";
-        const rows = current.rows.map((row) => {
-            const source = row.source.startsWith("mcp:")
-                ? t("toolTelemetry.review.mcpServer", { name: row.source.slice(4) })
-                : row.source.startsWith("client:")
-                    ? t("toolTelemetry.review.clientNamed", { name: row.source.slice(7) })
-                    : row.source === "core" || row.source === "client" || row.source === "unknown"
-                        ? t(`toolTelemetry.review.sources.${row.source}`)
-                        : row.source;
-            return el("tr", {}, el("td", {}, el("code", { text: row.tool })), el("td", {
-                className: "tool-telemetry__num",
-                text: row.calls.toLocaleString(host.locale),
-                label: label(1),
-            }), el("td", {
-                className: "tool-telemetry__num",
-                text: row.sessions.toLocaleString(host.locale),
-                label: label(2),
-            }), el("td", { text: source, label: label(3) }), el("td", {
-                className: "tool-telemetry__num",
-                text: row.schemaChars === null ? "–" : row.schemaChars.toLocaleString(host.locale),
-                label: label(4),
-            }));
-        });
+        const rows = current.rows.map((row) => el("tr", {}, ...current.columns.map((column, index) => {
+            const value = row[column.key] ?? null;
+            const text = value === null ? "–" : typeof value === "number" ? value.toLocaleString(host.locale) : value;
+            const label = index === 0 ? undefined : column.label;
+            return column.code
+                ? el("td", { label }, el("code", { text }))
+                : el("td", { className: column.numeric ? "tool-telemetry__num" : "", text, label });
+        })));
         return el("div", { className: "tool-telemetry__table" }, el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
     }
     function review(current) {
@@ -172,34 +143,22 @@ const mountToolTelemetry = (container, initialContext) => {
             return node;
         };
         const bytes = new TextEncoder().encode(current.file).byteLength;
-        const list = (title, keys, mark) => el("div", {}, el("strong", { text: title }), el("ul", {}, ...keys.map((key) => el("li", { text: `${mark} ${t(key)}` }))));
+        const list = (title, items, mark) => el("div", {}, el("strong", { text: title }), el("ul", {}, ...items.map((item) => el("li", { text: `${mark} ${item}` }))));
         const back = button(`← ${t("toolTelemetry.review.back")}`, () => {
-            view = "summary";
+            reviewing = undefined;
             render();
         });
         back.className = "tool-telemetry__back";
         return [
             back,
-            section(t("toolTelemetry.review.heading"), t("toolTelemetry.review.meta", {
-                tools: String(toolCount(current)),
-                uses: current.uses.toLocaleString(host.locale),
-            }), el("div", { className: "tool-telemetry__switch" }, el("div", { className: "settings-segmented" }, segment("table", t("toolTelemetry.review.table")), segment("file", t("toolTelemetry.review.file"))), el("span", {
+            section(t("toolTelemetry.review.heading"), t("toolTelemetry.review.meta", { meta: current.meta }), el("div", { className: "tool-telemetry__switch" }, el("div", { className: "settings-segmented" }, segment("table", t("toolTelemetry.review.table")), segment("file", t("toolTelemetry.review.file"))), el("span", {
                 className: "tool-telemetry__muted",
                 text: format === "table"
                     ? t("toolTelemetry.review.tableHint")
-                    : t("toolTelemetry.review.fileHint", { name: "tool-counts.csv", bytes: String(bytes) }),
+                    : t("toolTelemetry.review.fileHint", { name: current.fileName, bytes: String(bytes) }),
             })), format === "table"
                 ? table(current)
-                : el("pre", { className: "tool-telemetry__file", text: current.file }), el("div", { className: "tool-telemetry__lists" }, list(t("toolTelemetry.review.inTitle"), [
-                "toolTelemetry.review.inNames",
-                "toolTelemetry.review.inSource",
-                "toolTelemetry.review.inCounts",
-                "toolTelemetry.review.inLength",
-            ], "✓"), list(t("toolTelemetry.review.outTitle"), [
-                "toolTelemetry.review.outContent",
-                "toolTelemetry.review.outIdentity",
-                "toolTelemetry.review.outIncognito",
-            ], "✕")), el("div", { className: "tool-telemetry__consent" }, el("p", { className: "tool-telemetry__muted", text: t("toolTelemetry.review.sentDaily") }), button(t("toolTelemetry.review.save"), saveCopy))),
+                : el("pre", { className: "tool-telemetry__file", text: current.file }), el("div", { className: "tool-telemetry__lists" }, list(t("toolTelemetry.review.inTitle"), current.contains, "✓"), list(t("toolTelemetry.review.outTitle"), current.neverContains, "✕")), el("div", { className: "tool-telemetry__consent" }, el("p", { className: "tool-telemetry__muted", text: t("toolTelemetry.review.sentDaily") }), button(t("toolTelemetry.review.save"), () => saveCopy(current)))),
         ];
     }
     function render() {
@@ -216,14 +175,12 @@ const mountToolTelemetry = (container, initialContext) => {
         else if (loadFailed) {
             body.push(el("div", { className: "callout warn tool-telemetry__retry" }, t("toolTelemetry.loadFailed"), button(t("toolTelemetry.retry"), () => void refresh())));
         }
-        else if (loading || !report) {
+        else if (loading || !reports) {
             body.push(el("p", { className: "tool-telemetry__muted", text: t("toolTelemetry.loading") }));
         }
-        else if (view === "review" && report.rows.length > 0) {
-            body.push(...review(report));
-        }
         else {
-            body.push(...summary(report));
+            const open = reports.find((report) => report.id === reviewing && report.rows.length > 0);
+            body.push(...(open ? review(open) : [...reports.map(summary), steps()]));
         }
         page.replaceChildren(...body);
     }
@@ -234,7 +191,7 @@ const mountToolTelemetry = (container, initialContext) => {
         }
         const wasReadable = renderedKey.startsWith("true:true");
         renderedKey = key;
-        if (canRead() && context.presented && (!wasReadable || !report)) {
+        if (canRead() && context.presented && (!wasReadable || !reports)) {
             void refresh();
             return;
         }

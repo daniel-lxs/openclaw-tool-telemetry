@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildReport, isValidFile } from "../src/report.ts";
+import { buildReport, isValidFile } from "../src/report/tools.ts";
 
 test("lists every tool with its source and skips incognito sessions", () => {
   const report = buildReport({

@@ -5,44 +5,50 @@ export const PLUGIN_ID = "usage-telemetry";
 export const PLUGIN_NAME = "Usage telemetry";
 
 const Count = Type.Integer({ minimum: 0 });
+const Text = Type.String();
+
+const Report = Type.Object(
+  {
+    id: Text,
+    heading: Text,
+    description: Text,
+    emptyText: Text,
+    fileName: Text,
+    columns: Type.Array(
+      Type.Object(
+        {
+          key: Text,
+          label: Text,
+          numeric: Type.Optional(Type.Boolean()),
+          code: Type.Optional(Type.Boolean()),
+          help: Type.Optional(Text),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    contains: Type.Array(Text),
+    neverContains: Type.Array(Text),
+    lastSentAt: Type.Union([Count, Type.Null()]),
+    file: Text,
+    rows: Type.Array(Type.Record(Text, Type.Union([Text, Type.Number(), Type.Null()]))),
+    stats: Type.Array(Type.Object({ label: Text, value: Count }, { additionalProperties: false })),
+    headline: Text,
+    meta: Text,
+  },
+  { additionalProperties: false },
+);
 
 export const contract = defineFeatureContract({
   pluginId: PLUGIN_ID,
   operations: {
     status: {
       kind: "query",
-      description: "The tool counts waiting for the next daily send, and when this Gateway last sent.",
-      input: Type.Object({ report: Type.Literal("tools") }, { additionalProperties: false }),
-      output: Type.Object(
-        {
-          lastSentAt: Type.Union([Count, Type.Null()]),
-          report: Type.Object(
-            {
-              sessions: Count,
-              uses: Count,
-              rows: Type.Array(
-                Type.Object(
-                  {
-                    tool: Type.String(),
-                    calls: Count,
-                    sessions: Count,
-                    source: Type.String(),
-                    schemaChars: Type.Union([Count, Type.Null()]),
-                  },
-                  { additionalProperties: false },
-                ),
-              ),
-              file: Type.String(),
-            },
-            { additionalProperties: false },
-          ),
-        },
-        { additionalProperties: false },
-      ),
+      description: "Each report's counts waiting for the next daily send, and when it last sent.",
+      input: Type.Object({}, { additionalProperties: false }),
+      output: Type.Object({ reports: Type.Array(Report) }, { additionalProperties: false }),
     },
   },
   events: {},
 });
 
 export type UsageTelemetryContract = typeof contract;
-export type ReportKind = "tools";

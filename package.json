@@ -6,7 +6,7 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "build": "tsc -p tsconfig.json && openclaw plugins build",
+    "build": "node scripts/list-reports.mjs && tsc -p tsconfig.json && openclaw plugins build",
     "test": "node --test \"test/*.test.ts\"",
     "validate": "openclaw plugins validate --json",
     "pack": "openclaw plugins pack --json"

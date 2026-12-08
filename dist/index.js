@@ -1,6 +1,7 @@
 import { defineFeaturePlugin } from "openclaw/plugin-sdk/feature-plugin";
-import { registerAutoSend } from "./auto.js";
 import { contract, PLUGIN_ID, PLUGIN_NAME } from "./contract.js";
+import { REPORTS } from "./report/index.js";
+import { registerSender } from "./sender.js";
 export default defineFeaturePlugin({
     contract,
     name: PLUGIN_NAME,
@@ -18,15 +19,9 @@ export default defineFeaturePlugin({
                 },
             ],
         });
-        let store;
-        const sends = () => (store ??= api.runtime.state.openKeyedStoreV2({
-            namespace: "sends",
-            maxEntries: 16,
-        }));
-        const lastSentAt = async () => (await sends().lookup("tools"))?.at ?? null;
-        const { pending } = registerAutoSend(api, lastSentAt, (at) => sends().register("tools", { at }));
+        const sender = registerSender(api, REPORTS);
         return {
-            status: async () => ({ lastSentAt: await lastSentAt(), report: await pending() }),
+            status: async () => ({ reports: await sender.status() }),
         };
     },
 });

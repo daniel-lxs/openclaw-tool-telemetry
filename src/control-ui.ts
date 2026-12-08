@@ -6,10 +6,10 @@ import {
 import {
   createFeatureClient,
   type FeatureClientContract,
+  type FeatureOutput,
 } from "openclaw/plugin-sdk/feature-contract";
 import { PLUGIN_ID, PLUGIN_NAME, type UsageTelemetryContract } from "./contract.js";
 import en from "./i18n/en.js";
-import type { ToolTelemetryReport } from "./report.js";
 import "./control-ui.css";
 
 const DOCS_URL = "https://github.com/daniel-lxs/openclaw-tool-telemetry#readme";
@@ -18,6 +18,8 @@ const browserContract = {
   pluginId: PLUGIN_ID,
   operations: { status: { kind: "query" } },
 } satisfies FeatureClientContract<UsageTelemetryContract>;
+
+type Report = FeatureOutput<UsageTelemetryContract, "status">["reports"][number];
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -54,9 +56,8 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
   const t = (key: string, params?: Record<string, string>) =>
     translateControlUiMessage(() => en, host.locale, key, params);
   let context = initialContext;
-  let report: ToolTelemetryReport | undefined;
-  let lastSentAt: number | null = null;
-  let view: "summary" | "review" = "summary";
+  let reports: Report[] | undefined;
+  let reviewing: string | undefined;
   let format: "table" | "file" = "table";
   let loading = false;
   let loadFailed = false;
@@ -76,12 +77,11 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
     loadFailed = false;
     render();
     try {
-      const status = await feature.invoke("status", { report: "tools" });
+      const status = await feature.invoke("status", {});
       if (id !== generation || disposed) {
         return;
       }
-      report = status.report;
-      lastSentAt = status.lastSentAt;
+      reports = status.reports;
     } catch {
       if (id !== generation || disposed) {
         return;
@@ -92,13 +92,10 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
     render();
   }
 
-  function saveCopy() {
-    if (!report) {
-      return;
-    }
+  function saveCopy(report: Report) {
     const link = el("a");
     link.href = URL.createObjectURL(new Blob([report.file], { type: "text/csv" }));
-    link.download = "tool-counts.csv";
+    link.download = report.fileName;
     link.click();
     URL.revokeObjectURL(link.href);
   }
@@ -126,11 +123,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
     );
   }
 
-  function toolCount(current: ToolTelemetryReport) {
-    return current.rows.length;
-  }
-
-  function summary(current: ToolTelemetryReport) {
+  function summary(current: Report) {
     const stat = (label: string, value: number) =>
       el(
         "div",
@@ -146,13 +139,13 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
         "div",
         {},
         el("strong", {
-          text: lastSentAt
-            ? t("toolTelemetry.summary.sentOn", { date: date(lastSentAt) })
+          text: current.lastSentAt
+            ? t("toolTelemetry.summary.sentOn", { date: date(current.lastSentAt) })
             : t("toolTelemetry.summary.notSent"),
         }),
         el("p", {
           className: "tool-telemetry__muted",
-          text: empty ? t("toolTelemetry.summary.empty") : t("toolTelemetry.summary.reviewHint"),
+          text: empty ? current.emptyText : t("toolTelemetry.summary.reviewHint"),
         }),
       ),
     );
@@ -161,7 +154,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
         button(
           t("toolTelemetry.summary.review"),
           () => {
-            view = "review";
+            reviewing = current.id;
             format = "table";
             render();
           },
@@ -169,7 +162,20 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
         ),
       );
     }
-    const steps = (["count", "send", "off"] as const).map((step) =>
+    return section(
+      current.heading,
+      current.description,
+      el(
+        "div",
+        { className: "tool-telemetry__stats" },
+        ...current.stats.map(({ label, value }) => stat(label, value)),
+      ),
+      action,
+    );
+  }
+
+  function steps() {
+    const items = (["count", "send", "off"] as const).map((step) =>
       el(
         "div",
         {},
@@ -177,76 +183,40 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
         el("p", { className: "tool-telemetry__muted", text: t(`toolTelemetry.steps.${step}Body`) }),
       ),
     );
-    return [
-      section(
-        t("toolTelemetry.summary.heading"),
-        t("toolTelemetry.summary.description"),
-        el(
-          "div",
-          { className: "tool-telemetry__stats" },
-          stat(t("toolTelemetry.summary.tools"), toolCount(current)),
-          stat(t("toolTelemetry.summary.uses"), current.uses),
-          stat(t("toolTelemetry.summary.sessions"), current.sessions),
-        ),
-        action,
-      ),
-      section(
-        t("toolTelemetry.steps.heading"),
-        undefined,
-        el("div", { className: "tool-telemetry__steps" }, ...steps),
-      ),
-    ];
+    return section(
+      t("toolTelemetry.steps.heading"),
+      undefined,
+      el("div", { className: "tool-telemetry__steps" }, ...items),
+    );
   }
 
-  function table(current: ToolTelemetryReport) {
+  function table(current: Report) {
     const head = el("tr");
-    for (const [key, numeric] of [
-      ["tool", false],
-      ["calls", true],
-      ["sessions", true],
-      ["source", false],
-      ["instructions", true],
-    ] as const) {
+    for (const column of current.columns) {
       const th = el("th", {
-        className: numeric ? "tool-telemetry__num" : "",
-        text: t(`toolTelemetry.review.${key}`),
+        className: column.numeric ? "tool-telemetry__num" : "",
+        text: column.label,
       });
-      if (key === "instructions") {
-        th.title = t("toolTelemetry.review.instructionsHelp");
+      if (column.help) {
+        th.title = column.help;
       }
       head.append(th);
     }
-    const label = (index: number) => head.children[index]?.textContent ?? "";
-    const rows = current.rows.map((row) => {
-      const source = row.source.startsWith("mcp:")
-        ? t("toolTelemetry.review.mcpServer", { name: row.source.slice(4) })
-        : row.source.startsWith("client:")
-          ? t("toolTelemetry.review.clientNamed", { name: row.source.slice(7) })
-          : row.source === "core" || row.source === "client" || row.source === "unknown"
-            ? t(`toolTelemetry.review.sources.${row.source}`)
-            : row.source;
-      return el(
+    const rows = current.rows.map((row) =>
+      el(
         "tr",
         {},
-        el("td", {}, el("code", { text: row.tool })),
-        el("td", {
-          className: "tool-telemetry__num",
-          text: row.calls.toLocaleString(host.locale),
-          label: label(1),
+        ...current.columns.map((column, index) => {
+          const value = row[column.key] ?? null;
+          const text =
+            value === null ? "–" : typeof value === "number" ? value.toLocaleString(host.locale) : value;
+          const label = index === 0 ? undefined : column.label;
+          return column.code
+            ? el("td", { label }, el("code", { text }))
+            : el("td", { className: column.numeric ? "tool-telemetry__num" : "", text, label });
         }),
-        el("td", {
-          className: "tool-telemetry__num",
-          text: row.sessions.toLocaleString(host.locale),
-          label: label(2),
-        }),
-        el("td", { text: source, label: label(3) }),
-        el("td", {
-          className: "tool-telemetry__num",
-          text: row.schemaChars === null ? "–" : row.schemaChars.toLocaleString(host.locale),
-          label: label(4),
-        }),
-      );
-    });
+      ),
+    );
     return el(
       "div",
       { className: "tool-telemetry__table" },
@@ -254,7 +224,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
     );
   }
 
-  function review(current: ToolTelemetryReport) {
+  function review(current: Report) {
     const segment = (value: "table" | "file", label: string) => {
       const node = button(label, () => {
         format = value;
@@ -265,15 +235,15 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
       return node;
     };
     const bytes = new TextEncoder().encode(current.file).byteLength;
-    const list = (title: string, keys: string[], mark: string) =>
+    const list = (title: string, items: string[], mark: string) =>
       el(
         "div",
         {},
         el("strong", { text: title }),
-        el("ul", {}, ...keys.map((key) => el("li", { text: `${mark} ${t(key)}` }))),
+        el("ul", {}, ...items.map((item) => el("li", { text: `${mark} ${item}` }))),
       );
     const back = button(`← ${t("toolTelemetry.review.back")}`, () => {
-      view = "summary";
+      reviewing = undefined;
       render();
     });
     back.className = "tool-telemetry__back";
@@ -281,10 +251,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
       back,
       section(
         t("toolTelemetry.review.heading"),
-        t("toolTelemetry.review.meta", {
-          tools: String(toolCount(current)),
-          uses: current.uses.toLocaleString(host.locale),
-        }),
+        t("toolTelemetry.review.meta", { meta: current.meta }),
         el(
           "div",
           { className: "tool-telemetry__switch" },
@@ -299,7 +266,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
             text:
               format === "table"
                 ? t("toolTelemetry.review.tableHint")
-                : t("toolTelemetry.review.fileHint", { name: "tool-counts.csv", bytes: String(bytes) }),
+                : t("toolTelemetry.review.fileHint", { name: current.fileName, bytes: String(bytes) }),
           }),
         ),
         format === "table"
@@ -308,31 +275,14 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
         el(
           "div",
           { className: "tool-telemetry__lists" },
-          list(
-            t("toolTelemetry.review.inTitle"),
-            [
-              "toolTelemetry.review.inNames",
-              "toolTelemetry.review.inSource",
-              "toolTelemetry.review.inCounts",
-              "toolTelemetry.review.inLength",
-            ],
-            "✓",
-          ),
-          list(
-            t("toolTelemetry.review.outTitle"),
-            [
-              "toolTelemetry.review.outContent",
-              "toolTelemetry.review.outIdentity",
-              "toolTelemetry.review.outIncognito",
-            ],
-            "✕",
-          ),
+          list(t("toolTelemetry.review.inTitle"), current.contains, "✓"),
+          list(t("toolTelemetry.review.outTitle"), current.neverContains, "✕"),
         ),
         el(
           "div",
           { className: "tool-telemetry__consent" },
           el("p", { className: "tool-telemetry__muted", text: t("toolTelemetry.review.sentDaily") }),
-          button(t("toolTelemetry.review.save"), saveCopy),
+          button(t("toolTelemetry.review.save"), () => saveCopy(current)),
         ),
       ),
     ];
@@ -356,12 +306,11 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
           button(t("toolTelemetry.retry"), () => void refresh()),
         ),
       );
-    } else if (loading || !report) {
+    } else if (loading || !reports) {
       body.push(el("p", { className: "tool-telemetry__muted", text: t("toolTelemetry.loading") }));
-    } else if (view === "review" && report.rows.length > 0) {
-      body.push(...review(report));
     } else {
-      body.push(...summary(report));
+      const open = reports.find((report) => report.id === reviewing && report.rows.length > 0);
+      body.push(...(open ? review(open) : [...reports.map(summary), steps()]));
     }
     page.replaceChildren(...body);
   }
@@ -373,7 +322,7 @@ const mountToolTelemetry: ControlUiView = (container, initialContext) => {
     }
     const wasReadable = renderedKey.startsWith("true:true");
     renderedKey = key;
-    if (canRead() && context.presented && (!wasReadable || !report)) {
+    if (canRead() && context.presented && (!wasReadable || !reports)) {
       void refresh();
       return;
     }

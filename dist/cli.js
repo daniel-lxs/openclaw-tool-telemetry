@@ -2,27 +2,32 @@ import { writeFile } from "node:fs/promises";
 import { defaultRuntime } from "openclaw/plugin-sdk/runtime-env";
 import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { PLUGIN_ID, PLUGIN_NAME } from "./contract.js";
-async function loadStatus(opts) {
+import { REPORTS } from "./report/index.js";
+async function loadStatus(id, opts) {
     const { callGatewayFromCli } = await import("openclaw/plugin-sdk/gateway-runtime");
-    const result = await callGatewayFromCli("plugins.sessionAction", opts, { pluginId: PLUGIN_ID, actionId: "status", payload: { report: "tools" } }, { progress: !opts.json, scopes: ["operator.read"] });
+    const result = await callGatewayFromCli("plugins.sessionAction", opts, { pluginId: PLUGIN_ID, actionId: "status", payload: {} }, { progress: !opts.json, scopes: ["operator.read"] });
     if (!isRecord(result) || result.ok !== true) {
         throw new Error(`${PLUGIN_NAME} isn't turned on for this Gateway. Run openclaw plugins enable ${PLUGIN_ID}, then try again.`);
     }
-    return result.result;
+    const status = result.result.reports.find((report) => report.id === id);
+    if (!status) {
+        throw new Error(`This Gateway's ${PLUGIN_NAME} has no "${id}" report. Update the plugin, then try again.`);
+    }
+    return status;
 }
-function printStatus({ lastSentAt, report }) {
+function printStatus({ lastSentAt, rows, headline, emptyText, file }) {
     defaultRuntime.log(lastSentAt
         ? `Last sent ${new Date(lastSentAt).toLocaleString()}. Counts are sent once a day.`
         : "Not sent yet. Counts are sent once a day.");
-    if (report.rows.length === 0) {
-        defaultRuntime.log("No tool use since the last send, so the next send has nothing in it yet.");
+    if (rows.length === 0) {
+        defaultRuntime.log(emptyText);
         return;
     }
-    defaultRuntime.log(`Waiting for the next send: ${report.uses} tool uses in ${report.sessions} sessions.`);
+    defaultRuntime.log(`Waiting for the next send: ${headline}.`);
     defaultRuntime.log("");
     defaultRuntime.log("This is the exact file the next send would post:");
     defaultRuntime.log("");
-    defaultRuntime.log(report.file.trimEnd());
+    defaultRuntime.log(file.trimEnd());
     defaultRuntime.log("");
 }
 async function run(action) {
@@ -39,20 +44,22 @@ export async function registerUsageTelemetryCli({ program }) {
     const root = program
         .command(PLUGIN_ID)
         .description(`See the usage counts this Gateway sends to the OpenClaw team (${PLUGIN_NAME})`);
-    const command = addGatewayClientOptions(root.command("tools").description("See the tool counts waiting for the next daily send"))
-        .option("--json", "Emit JSON", false)
-        .action((opts) => run(async () => {
-        const status = await loadStatus(opts);
-        if (opts.json) {
-            defaultRuntime.writeJson(status);
-            return;
-        }
-        printStatus(status);
-        defaultRuntime.log(`To stop sending, run: openclaw plugins disable ${PLUGIN_ID}`);
-    }));
-    addGatewayClientOptions(command.command("save <path>").description("Save the exact file the next send would post")).action((path, opts) => run(async () => {
-        const { report } = await loadStatus(opts);
-        await writeFile(path, report.file, { flag: "wx" });
-        defaultRuntime.log(`Saved to ${path}.`);
-    }));
+    for (const report of REPORTS) {
+        const command = addGatewayClientOptions(root.command(report.id).description(report.cliDescription))
+            .option("--json", "Emit JSON", false)
+            .action((opts) => run(async () => {
+            const status = await loadStatus(report.id, opts);
+            if (opts.json) {
+                defaultRuntime.writeJson(status);
+                return;
+            }
+            printStatus(status);
+            defaultRuntime.log(`To stop sending, run: openclaw plugins disable ${PLUGIN_ID}`);
+        }));
+        addGatewayClientOptions(command.command("save <path>").description("Save the exact file the next send would post")).action((path, opts) => run(async () => {
+            const { file } = await loadStatus(report.id, opts);
+            await writeFile(path, file, { flag: "wx" });
+            defaultRuntime.log(`Saved to ${path}.`);
+        }));
+    }
 }
